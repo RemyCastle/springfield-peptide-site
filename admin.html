@@ -1624,7 +1624,7 @@
       const email = d.checkout_email || '';
       let html = q.length
         ? ''
-        : '<div class="admin-card p-5 text-center text-zinc-400">Nothing to place. Every paid order is placed at show-me-source.</div>';
+        : '<div class="admin-card p-5 text-center text-zinc-400">No orders waiting to place right now. Paid website orders show up here when they need placing at show-me-source.</div>';
       q.forEach((r, i) => {
         const a = r.address || {};
         const cityLine = [a.city, a.state, a.postal].filter(Boolean).join(', ');
