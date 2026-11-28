@@ -11,7 +11,9 @@
  *   RESTOCK_FROM      sender for back-in-stock emails, on a domain verified in Resend
  */
 import { planSync, feedProblem } from './plan.js';
-import { ensureSyncSchema } from './schema.js';
+import { ensureSyncSchema, getSettings, getSetting, setSetting } from './schema.js';
+import { sendEmail, emailReady, esc, wrap } from './email.js';
+import { missingCheckoutHooks, checkoutLooksBroken } from './checkout.js';
 import { updateProductMeta, sendRestockEmails } from './extras.js';
 import { paymentReminders, dailyDigest, priceDropAlerts, autoMatch, computeBestSellers, syncBreakAlert, placeTexts } from './jobs.js';
 import { handleEmail } from './mailbox.js';
@@ -74,6 +76,58 @@ export async function fetchSupplier(env) {
     details = {};
   }
   return { tier: quote.pricing_tier, feed, stock: stock.products || {}, details };
+}
+
+/**
+ * Watch show-me-source's shop page so the admin "SPBC Fill" auto-fill cannot break silently.
+ * Logs in with the site key, fetches the shop page, and confirms the hooks the bookmarklet
+ * drives still exist. If they are gone, Remy is alerted once (email + the place-order text);
+ * the alert resets when the page is fine again. It only looks and tells — it changes nothing.
+ */
+export async function checkoutWatch(env, db) {
+  const settings = await getSettings(db);
+  if (settings.checkout_watch_on === '0') return { skipped: 'off' };
+  if (!env.SMS_SITE_KEY) return { skipped: 'no_key' };
+
+  let html = '';
+  try {
+    const cookie = await smsLogin(env);
+    const res = await fetch(`${base(env)}/`, { headers: { 'User-Agent': UA, Cookie: cookie } });
+    html = await res.text();
+    if (!res.ok || html.length < 400) throw new Error(`shop page HTTP ${res.status}`);
+  } catch (e) {
+    // A full outage is the price sync's job to alert on; don't double-alert from here.
+    return { skipped: 'fetch_failed', error: String(e.message || e) };
+  }
+  // The login did not land us on the shop (still the site-key gate): not a checkout change.
+  if (/enter your site key|name=["']?site_key/i.test(html)) return { skipped: 'not_logged_in' };
+
+  const missing = missingCheckoutHooks(html);
+  const broken = checkoutLooksBroken(missing);
+  const alerted = String(await getSetting(db, 'checkout_watch_alerted', '')) === '1';
+
+  if (!broken) {
+    if (alerted) await setSetting(db, 'checkout_watch_alerted', '0'); // recovered → re-arm
+    return { ok: true, missing };
+  }
+  if (!alerted) {
+    const list = missing.join(', ') || 'page structure changed';
+    if (settings.digest_to && emailReady(env)) {
+      await sendEmail(env, {
+        to: settings.digest_to,
+        subject: 'SPBC: show-me-source checkout changed — the auto-fill may be broken',
+        html: wrap(`<p>show-me-source's shop page changed, so the <strong>SPBC Fill</strong> auto-fill may no longer place orders correctly (it could miss items or the supplier@ email).</p>
+<p>Hooks no longer found: <strong>${esc(list)}</strong>.</p>
+<p>Open the SPBC admin → Place Orders and try Fill on one order. If it misfills, the fill needs updating to their new page.</p>`),
+      });
+    }
+    if (settings.place_text_to && emailReady(env)) {
+      const body = `SPBC: show-me-source's checkout changed; the auto-fill may be broken (${list}). Check Place Orders in the admin.`;
+      await sendEmail(env, { to: settings.place_text_to, subject: 'SPBC checkout changed', html: esc(body), text: body });
+    }
+    await setSetting(db, 'checkout_watch_alerted', '1');
+  }
+  return { ok: false, missing };
 }
 
 async function logEvent(db, e) {
@@ -189,7 +243,12 @@ export async function runScheduled(cron, env) {
     await logEvent(db, { kind: 'digest', status: digest.error ? 'error' : 'done', detail: digest });
     const restock = await restockReminders(env, db).catch((e) => ({ error: String(e.message || e) }));
     if (restock.sent || restock.error) await logEvent(db, { kind: 'restock_reminders', status: restock.error ? 'error' : 'done', detail: restock });
-    return { digest };
+    // Once a day, make sure show-me-source's checkout still matches the SPBC Fill auto-fill.
+    const checkout = await checkoutWatch(env, db).catch((e) => ({ skipped: 'error', error: String(e.message || e) }));
+    if (checkout.ok === false || checkout.error) {
+      await logEvent(db, { kind: 'checkout_watch', status: checkout.ok === false ? 'error' : 'done', detail: checkout });
+    }
+    return { digest, checkout };
   }
   const sync = await runSync(env);
   await syncBreakAlert(env, db).catch(() => null);

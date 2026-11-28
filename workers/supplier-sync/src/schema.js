@@ -237,6 +237,7 @@ export const DEFAULT_SETTINGS = {
   place_text_on: '0', // text Remy each paid order with a link to place it at show-me-source
   place_text_to: '', // phone's text-by-email address (e.g. 5415551234@vtext.com)
   pay_alert_on: '0', // email Remy the moment a Venmo payment reaches supplier@
+  checkout_watch_on: '1', // watch show-me-source's checkout for changes that break the SPBC Fill auto-fill
 };
 
 export async function getSettings(db) {
