@@ -24,7 +24,11 @@ export async function onRequestGet({ request, env }) {
     const qs = new URLSearchParams({ status: 'paid', exclude_partner_retail: '1', limit: '100', page: String(page) });
     const res = await proxyOrdersAdmin(env, `/admin/orders?${qs}`);
     if (!res.ok) return json(res.data, res.status);
-    paid.push(...(res.data.orders || []).filter((o) => !o.partner_slug && o.status === 'paid'));
+    // exclude_partner_retail already dropped partner RETAIL server-side. Keep partner
+    // WHOLESALE dropships (e.g. standalone Patriotic since 2026-11-23) so they can be
+    // placed at show-me-source and tracked like any direct order, instead of silently
+    // falling out of the queue.
+    paid.push(...(res.data.orders || []).filter((o) => o.status === 'paid'));
     if (!res.data.total_pages || page >= res.data.total_pages) break;
   }
   const placedRows = (await env.DB.prepare('SELECT * FROM supplier_orders ORDER BY placed_at DESC').all()).results;
