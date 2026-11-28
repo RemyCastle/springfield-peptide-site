@@ -430,6 +430,9 @@
         <button type="button" data-tab="tools" id="tabTools" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold transition-colors">
           Tools
         </button>
+        <button type="button" data-tab="email" id="tabEmail" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold transition-colors">
+          Email
+        </button>
       </nav>
 
       <!-- PAYMENTS TO CHECK -->
@@ -496,6 +499,20 @@
           <p class="text-sm text-zinc-300">Lost a phone or think someone else is signed in? This signs you out everywhere, including here. Changing your password does the same for other devices.</p>
           <button id="signOutAllBtn" type="button" class="bg-red-950 hover:bg-red-900 border border-red-700 text-red-200 font-bold px-5 py-3 rounded-2xl">Sign out on every device</button>
         </section>
+      </div>
+
+      <!-- EMAIL (embedded SPBC Mail inbox) -->
+      <div id="emailPanel" class="hidden">
+        <div class="panel-head">
+          <h1 class="ducks-font text-3xl text-[#FDD700]">Email</h1>
+          <div class="panel-actions">
+            <a href="https://mail.springfieldpbc.com/" target="_blank" rel="noopener noreferrer"
+               class="bg-zinc-800 hover:bg-zinc-700 text-white font-bold px-4 py-2.5 rounded-2xl text-sm">Open full ↗</a>
+          </div>
+        </div>
+        <p class="text-xs text-zinc-500 mb-3">Your springfieldpbc.com inbox. Sign in once here and it stays signed in.</p>
+        <iframe id="emailFrame" title="SPBC Mail" data-src="https://mail.springfieldpbc.com/"
+                class="w-full rounded-2xl border border-zinc-700 bg-black" style="height:78vh;"></iframe>
       </div>
 
       <!-- PLACE ORDERS AT SHOW-ME-SOURCE -->
@@ -888,7 +905,7 @@
     const orderDetail = document.getElementById('orderDetail');
 
     const TAB_KEY = 'spbcAdminTab';
-    const TABS = ['orders', 'place', 'products', 'sync', 'money', 'report', 'checkpay', 'codes', 'tools'];
+    const TABS = ['orders', 'place', 'products', 'sync', 'money', 'report', 'checkpay', 'codes', 'tools', 'email'];
     let activeTab = (() => { try { const t = (location.hash || '').slice(1) || localStorage.getItem(TAB_KEY); return TABS.includes(t) ? t : 'orders'; } catch (_) { return 'orders'; } })();
     let ordersPage = 1;
     const ordersLimit = 25;
@@ -953,7 +970,7 @@
       const sp = document.getElementById('syncPanel');
       if (sp) sp.classList.toggle('hidden', activeTab !== 'sync');
       if (reportPanel) reportPanel.classList.toggle('hidden', activeTab !== 'report');
-      for (const t of ['checkpay', 'codes', 'tools']) document.getElementById(t + 'Panel')?.classList.toggle('hidden', activeTab !== t);
+      for (const t of ['checkpay', 'codes', 'tools', 'email']) document.getElementById(t + 'Panel')?.classList.toggle('hidden', activeTab !== t);
     }
 
     async function switchTab(tab) {
@@ -974,6 +991,13 @@
       if (tab === 'checkpay') await loadCheckpay();
       if (tab === 'codes') await loadCodes();
       if (tab === 'tools') await loadTools();
+      if (tab === 'email') loadEmail();
+    }
+
+    /* ---------- Email (embedded SPBC Mail inbox) ---------- */
+    function loadEmail() {
+      const f = document.getElementById('emailFrame');
+      if (f && !f.getAttribute('src')) f.setAttribute('src', f.dataset.src);
     }
 
     /* ---------- Payments to check / Codes & Referrals / Tools ---------- */
