@@ -11,6 +11,9 @@
 name = "spbc-supplier-sync"
 main = "src/index.js"
 compatibility_date = "2024-11-12"
+# iCloud account — springfieldpeps-db (D1) lives here. Pin it so deploy never prompts or
+# picks the Outlook account (that was the "D1 database ... not found" error).
+account_id = "54b9c619cd4378135d3b2d45ffe85f36"
 # workers.dev is on only for /partner-prices (bearer-token protected; partner prices only).
 workers_dev = true
 preview_urls = false
