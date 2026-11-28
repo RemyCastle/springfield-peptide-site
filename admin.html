@@ -1941,7 +1941,8 @@
     }
 
     function smsChip(o, placed) {
-      if (isWholesaleOrder(o)) return '';
+      // Wholesale dropships get placed at show-me-source too (standalone Patriotic since
+      // 2026-11-23), so they show the placed / to-place chip like direct orders.
       if (placed[o.order_number]) {
         return ' <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full border border-emerald-800 text-emerald-300" title="Placed at show-me-source">SMS ✓</span>';
       }
