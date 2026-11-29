@@ -7,7 +7,7 @@
  * looks like its supplier order: same show-me-source order number if Remy typed it, else
  * the customer's name (nicknames/typos ok) on an order made after the website order.
  */
-import { json, requireAdminOrToken } from '../../lib/auth.js';
+import { json, requireAdmin } from '../../lib/auth.js';
 import { proxyOrdersAdmin } from '../../lib/ordersProxy.js';
 import { ensureSyncSchema } from '../../../workers/supplier-sync/src/schema.js';
 import { buildPlacement, supplierNameMap } from '../../lib/supplierPlacement.js';
@@ -15,7 +15,7 @@ import { loadSmsOrders } from '../../lib/moneyMail.js';
 import { findSmsMatch } from '../../../workers/supplier-sync/src/match.js';
 
 export async function onRequestGet({ request, env }) {
-  const denied = await requireAdminOrToken(request, env);
+  const denied = await requireAdmin(request, env);
   if (denied) return denied;
   await ensureSyncSchema(env.DB);
 

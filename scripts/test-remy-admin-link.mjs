@@ -74,7 +74,10 @@ async function main() {
   ok((await requireAdminOrToken(req('GET', '/api/admin/wallet', { token: TOKEN }), tokEnv)) === null, 'wallet GET + token -> allowed');
   ok((await requireAdminOrToken(req('GET', '/api/admin/orders/ABC123', { token: TOKEN }), tokEnv))?.status === 401, 'order DETAIL + token -> 401 (not listed)');
   ok((await requireAdminOrToken(req('POST', '/api/admin/money', { token: TOKEN }), tokEnv))?.status === 401, 'POST + token -> 401 (writes cookie-only)');
+  ok((await requireAdminOrToken(req('POST', '/api/admin/orders', { token: TOKEN }), tokEnv))?.status === 401, 'POST to orders (write) + token -> 401');
+  ok((await requireAdminOrToken(req('PATCH', '/api/admin/orders/ABC123', { token: TOKEN }), tokEnv))?.status === 401, 'PATCH to orders detail (write) + token -> 401');
   ok((await requireAdminOrToken(req('GET', '/api/admin/codes', { token: TOKEN }), tokEnv))?.status === 401, 'non-listed GET + token -> 401');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/supplier-queue', { token: TOKEN }), tokEnv))?.status === 401, 'supplier-queue + token -> 401 (pulled: server-side per-order PII)');
   ok((await requireAdminOrToken(req('GET', '/api/admin/insights', { token: 'wrong' }), tokEnv))?.status === 401, 'listed GET + wrong token -> 401');
   ok((await requireAdmin(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv))?.status === 401, 'requireAdmin stays cookie-only (token -> 401)');
 

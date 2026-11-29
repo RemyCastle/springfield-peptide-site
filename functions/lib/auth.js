@@ -173,7 +173,10 @@ async function verifyServiceToken(request, env) {
 const SERVICE_TOKEN_GET_ALLOWLIST = Object.freeze([
   '/api/admin/insights',
   '/api/admin/orders', // list only; the per-order detail /orders/<n> is deliberately NOT listed
-  '/api/admin/supplier-queue',
+  // NOTE: /api/admin/supplier-queue is intentionally NOT here — it server-side fetches per-order
+  // detail (shipping PII) to build placements, which would back-door the detail route the token
+  // is denied. The hub gets queue aggregates from /api/admin/insights; a PII-light placement
+  // summary endpoint can be added if needed.
   '/api/admin/money',
   '/api/admin/wallet',
   '/api/admin/health',
