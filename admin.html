@@ -519,7 +519,22 @@
         <button type="button" data-tab="email" id="tabEmail" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold transition-colors">
           Email
         </button>
+        <button type="button" data-tab="insights" id="tabInsights" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold transition-colors">
+          Insights
+        </button>
       </nav>
+
+      <!-- INSIGHTS -->
+      <div id="insightsPanel" class="hidden">
+        <div class="panel-head">
+          <h1 class="ducks-font text-3xl text-[#FDD700]">Insights</h1>
+          <div class="panel-actions">
+            <button id="insightsReloadBtn" type="button" class="bg-zinc-800 hover:bg-zinc-700 text-white font-bold px-4 py-2.5 rounded-2xl text-sm">↻ Reload</button>
+          </div>
+        </div>
+        <p class="text-xs text-zinc-500 mb-4">A read-only snapshot of payments, fulfilment and customers — your direct SPBC orders. Numbers refresh on reload.</p>
+        <div id="insightsBody" class="space-y-4 text-sm text-zinc-300">Loading…</div>
+      </div>
 
       <!-- PAYMENTS TO CHECK -->
       <div id="checkpayPanel" class="hidden">
@@ -992,7 +1007,7 @@
     const orderDetail = document.getElementById('orderDetail');
 
     const TAB_KEY = 'spbcAdminTab';
-    const TABS = ['orders', 'place', 'products', 'sync', 'money', 'report', 'checkpay', 'codes', 'tools', 'email'];
+    const TABS = ['orders', 'place', 'products', 'sync', 'money', 'report', 'checkpay', 'codes', 'tools', 'email', 'insights'];
     let activeTab = (() => { try { const t = (location.hash || '').slice(1) || localStorage.getItem(TAB_KEY); return TABS.includes(t) ? t : 'orders'; } catch (_) { return 'orders'; } })();
     let ordersPage = 1;
     const ordersLimit = 25;
@@ -1057,7 +1072,7 @@
       const sp = document.getElementById('syncPanel');
       if (sp) sp.classList.toggle('hidden', activeTab !== 'sync');
       if (reportPanel) reportPanel.classList.toggle('hidden', activeTab !== 'report');
-      for (const t of ['checkpay', 'codes', 'tools', 'email']) document.getElementById(t + 'Panel')?.classList.toggle('hidden', activeTab !== t);
+      for (const t of ['checkpay', 'codes', 'tools', 'email', 'insights']) document.getElementById(t + 'Panel')?.classList.toggle('hidden', activeTab !== t);
     }
 
     // Tab content stays in the DOM when hidden, so re-render a tab only when it hasn't been
@@ -1089,6 +1104,7 @@
       else if (tab === 'checkpay') await loadCheckpay();
       else if (tab === 'codes') await loadCodes();
       else if (tab === 'tools') await loadTools();
+      else if (tab === 'insights') await loadInsights();
       markTabLoaded(tab);
     }
 
@@ -2496,6 +2512,108 @@
         '</div>'
       );
     }
+
+    /* ---------- Insights (read-only operational snapshot) ---------- */
+    async function loadInsights() {
+      const body = document.getElementById('insightsBody');
+      if (!body) return;
+      body.innerHTML = '<p class="text-zinc-500">Loading…</p>';
+      const [d, wallet] = await Promise.all([
+        getJ('/api/admin/insights').catch(() => null),
+        getJ('/api/admin/wallet').catch(() => null),
+      ]);
+      if (!d || !d.ok) { body.innerHTML = '<p class="text-red-400">Could not load insights.</p>'; return; }
+
+      const n = (v) => (v == null ? 0 : Number(v));
+      const tile = (label, val, sub, tone) =>
+        `<div class="rounded-xl bg-black/20 border border-[#FDD700]/15 p-3">
+          <p class="text-[11px] uppercase tracking-wide text-zinc-500">${label}</p>
+          <p class="text-lg font-bold tabular-nums ${tone || 'text-zinc-100'}">${val}</p>
+          ${sub ? `<p class="text-[11px] text-zinc-500 mt-0.5">${sub}</p>` : ''}
+        </div>`;
+      const card = (title, inner) => `<div class="admin-card p-4"><p class="font-semibold text-white mb-2">${title}</p>${inner}</div>`;
+      const grid = (tiles) => `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${tiles.join('')}</div>`;
+      const mDayL = (s) => { try { return s ? new Date(s).toLocaleDateString() : '—'; } catch (_) { return '—'; } };
+
+      // Payments: funnel, abandonment, held, coins, time-to-pay, other-payment requests.
+      const f = d.funnel || {}, held = d.held || {};
+      const paid = n(f.paid), created = n(f.created);
+      const payRate = created ? Math.round((paid / created) * 100) : null;
+      const coins = Object.fromEntries((d.coin_mix || []).map((r) => [String(r.token), n(r.n)]));
+      const ttp = (d.time_to_pay || []).map((r) => `${String(r.token).toUpperCase()} ~${r.avg_min == null ? '?' : r.avg_min}m (${n(r.n)})`).join(' · ');
+      let payments = grid([
+        tile('Paid · 30d', String(paid), payRate != null ? payRate + '% of ' + created + ' started' : ''),
+        tile('Pending now', String(n(f.pending)), 'awaiting payment'),
+        tile('Abandoned >24h', String(n(f.abandoned)), usd(n(f.abandoned_cents)) + ' unpaid', n(f.abandoned) > 0 ? 'text-amber-300' : 'text-zinc-100'),
+        tile('Held / short', String(n(held.held)), held.held ? usd(n(held.held_cents)) + ' to review' : 'none', n(held.held) > 0 ? 'text-amber-300' : 'text-zinc-100'),
+      ]);
+      payments += `<p class="text-xs text-zinc-500 mt-2">Coins paid (90d): USDC ${coins.usdc || 0} · USDT ${coins.usdt || 0} · PYUSD ${coins.pyusd || 0}${d.alt_pay_requests ? ` · ${d.alt_pay_requests} other-payment request(s)` : ''}. Receipts to check: ${n(held.to_check)}. ${ttp ? 'Time to pay: ' + ttp + '.' : 'No crypto payments recorded yet.'}</p>`;
+
+      // Fulfilment: paid-but-unshipped aging + delivery.
+      const u = d.unshipped || {}, del = d.delivery || {};
+      const fulfil = grid([
+        tile('Paid · to ship', String(n(u.total)), u.oldest ? 'oldest ' + mDayL(u.oldest) : 'nothing waiting', n(u.d4plus) > 0 ? 'text-amber-300' : 'text-zinc-100'),
+        tile('Waiting 4+ days', String(n(u.d4plus)), '0–1d: ' + n(u.d0_1) + ' · 2–3d: ' + n(u.d2_3), n(u.d4plus) > 0 ? 'text-red-400' : 'text-zinc-100'),
+        tile('Shipped', String(n(del.shipped)), n(del.no_tracking) ? n(del.no_tracking) + ' missing tracking' : 'all have tracking', n(del.no_tracking) > 0 ? 'text-amber-300' : 'text-zinc-100'),
+        tile('Stuck in transit', String(n(del.stuck)), 'shipped 10+ days ago', n(del.stuck) > 0 ? 'text-amber-300' : 'text-zinc-100'),
+      ]);
+
+      // Customers: reorder radar.
+      const ro = d.reorder || {};
+      const buyers = n(ro.buyers), repeat = n(ro.repeat_buyers);
+      const repeatPct = buyers ? Math.round((repeat / buyers) * 100) : null;
+      let customers = grid([
+        tile('Buyers', String(buyers), 'ever paid'),
+        tile('Repeat', String(repeat), repeatPct != null ? repeatPct + '% come back' : ''),
+        tile('Due to re-order', String(n(ro.due)), 'last paid 1–4 months ago', n(ro.due) > 0 ? 'text-emerald-300' : 'text-zinc-100'),
+      ]);
+      if ((d.reorder_due || []).length) {
+        customers += '<div class="mt-2 text-xs"><p class="text-zinc-400 mb-1">Worth a nudge:</p><ul class="space-y-0.5">' +
+          d.reorder_due.map((r) => `<li class="flex justify-between gap-2"><span class="text-zinc-200">${escapeHtml(r.name || r.email || '')}</span><span class="text-zinc-500">${n(r.paid_orders)} order(s) · last ${mDayL(r.last_paid)}</span></li>`).join('') +
+          '</ul></div>';
+      }
+
+      // Products: velocity.
+      let products = '<p class="text-zinc-500 text-xs">No sales in the last 90 days.</p>';
+      if ((d.velocity || []).length) {
+        products = '<div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-left text-xs text-zinc-500"><tr><th class="py-1">Product</th><th class="text-right">Units</th><th class="text-right">Orders</th></tr></thead><tbody>' +
+          d.velocity.map((r) => `<tr class="border-t border-zinc-800"><td class="py-1 text-zinc-200">${escapeHtml(r.product || '')}</td><td class="text-right tabular-nums">${n(r.units)}</td><td class="text-right tabular-nums text-zinc-500">${n(r.orders)}</td></tr>`).join('') +
+          '</tbody></table></div>';
+      }
+
+      // Wallet.
+      let walletCard = '';
+      if (wallet && wallet.ok) {
+        const sol = typeof wallet.sol === 'number' ? wallet.sol : null;
+        const lowSol = sol != null && sol < 0.01;
+        walletCard = card('Wallet', grid([
+          tile('Stablecoins', '$' + Number(wallet.stable_total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), 'USDC + USDT + PYUSD', 'text-emerald-300'),
+          tile('SOL (gas)', sol == null ? '—' : sol.toLocaleString(undefined, { maximumFractionDigits: 4 }), lowSol ? 'LOW — top up for fees' : 'for network fees', lowSol ? 'text-red-400' : 'text-zinc-300'),
+        ]));
+      }
+
+      // Supplier cost drift — lazy (parses emails on demand).
+      const costCard = card('Supplier cost check', '<p class="text-xs text-zinc-500 mb-2">What Show-Me-Source charged vs. your logged prices. Reads your supplier emails, so it loads on demand.</p><button type="button" id="insightsCostBtn" class="text-xs border border-zinc-600 text-zinc-300 px-3 py-1.5 rounded-lg">Check supplier costs</button><div id="insightsCostOut" class="mt-2"></div>');
+
+      body.innerHTML = card('Payments', payments) + card('Fulfilment', fulfil) + card('Customers', customers) + walletCard + card('Top products · 90 days', products) + costCard;
+    }
+
+    document.getElementById('insightsReloadBtn')?.addEventListener('click', () => loadInsights());
+    document.getElementById('insightsBody')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('#insightsCostBtn');
+      if (!btn) return;
+      const out = document.getElementById('insightsCostOut');
+      btn.disabled = true; btn.textContent = 'Reading emails…';
+      const m = await getJ('/api/admin/money').catch(() => null);
+      btn.disabled = false; btn.textContent = 'Re-check supplier costs';
+      const bc = m && m.bill_check;
+      if (!bc || !bc.ready) { if (out) out.innerHTML = '<p class="text-xs text-zinc-500">No supplier cost data yet (add single/kit prices in Codes).</p>'; return; }
+      const orders = bc.orders || [];
+      const flagged = orders.filter((o) => o.flag);
+      if (out) out.innerHTML =
+        `<p class="text-xs ${flagged.length ? 'text-amber-300' : 'text-emerald-300'}">${flagged.length ? flagged.length + ' of ' + orders.length + ' recent orders charged more than expected' : 'All ' + orders.length + ' recent orders within range'}.</p>` +
+        (flagged.length ? '<ul class="mt-1 text-xs space-y-0.5">' + flagged.slice(0, 6).map((o) => `<li class="flex justify-between gap-2"><span class="text-zinc-300">${escapeHtml(String(o.sms || ''))} · ${escapeHtml(String(o.name || ''))}</span><span class="text-amber-300 tabular-nums">+$${Number(o.diff).toFixed(2)}</span></li>`).join('') + '</ul>' : '');
+    });
 
     async function loadReport() {
       const wrap = document.getElementById('reportProducts');
