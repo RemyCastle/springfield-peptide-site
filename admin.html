@@ -2540,14 +2540,14 @@
       const paid = n(f.paid), created = n(f.created);
       const payRate = created ? Math.round((paid / created) * 100) : null;
       const coins = Object.fromEntries((d.coin_mix || []).map((r) => [String(r.token), n(r.n)]));
-      const ttp = (d.time_to_pay || []).map((r) => `${String(r.token).toUpperCase()} ~${r.avg_min == null ? '?' : r.avg_min}m (${n(r.n)})`).join(' · ');
+      const ttp = (d.time_to_pay || []).map((r) => `${escapeHtml(String(r.token || '').toUpperCase())} ~${r.avg_min == null ? '?' : n(r.avg_min)}m (${n(r.n)})`).join(' · ');
       let payments = grid([
         tile('Paid · 30d', String(paid), payRate != null ? payRate + '% of ' + created + ' started' : ''),
         tile('Pending now', String(n(f.pending)), 'awaiting payment'),
         tile('Abandoned >24h', String(n(f.abandoned)), usd(n(f.abandoned_cents)) + ' unpaid', n(f.abandoned) > 0 ? 'text-amber-300' : 'text-zinc-100'),
         tile('Held / short', String(n(held.held)), held.held ? usd(n(held.held_cents)) + ' to review' : 'none', n(held.held) > 0 ? 'text-amber-300' : 'text-zinc-100'),
       ]);
-      payments += `<p class="text-xs text-zinc-500 mt-2">Coins paid (90d): USDC ${coins.usdc || 0} · USDT ${coins.usdt || 0} · PYUSD ${coins.pyusd || 0}${d.alt_pay_requests ? ` · ${d.alt_pay_requests} other-payment request(s)` : ''}. Receipts to check: ${n(held.to_check)}. ${ttp ? 'Time to pay: ' + ttp + '.' : 'No crypto payments recorded yet.'}</p>`;
+      payments += `<p class="text-xs text-zinc-500 mt-2">Coins paid (90d): USDC ${coins.usdc || 0} · USDT ${coins.usdt || 0} · PYUSD ${coins.pyusd || 0}${d.alt_pay_requests ? ` · ${n(d.alt_pay_requests)} other-payment request(s)` : ''}. Receipts to check: ${n(held.to_check)}. ${ttp ? 'Time to pay: ' + ttp + '.' : 'No crypto payments recorded yet.'}</p>`;
 
       // Fulfilment: paid-but-unshipped aging + delivery.
       const u = d.unshipped || {}, del = d.delivery || {};
