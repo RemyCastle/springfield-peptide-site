@@ -167,6 +167,16 @@ assert.equal(kitPlusBac.bacKits, 1);
 assert.equal(kitPlusBac.items[1].name, 'BAC WATER 2.5ML (10-Pack / Kit)');
 assert.equal(kitPlusBac.items[1].unit_price_cents, 1200);
 
+// The shop labels a regular kit "X (Kit (10))" (nested parens). Checkout must still find it.
+const shopKitLabel = normalizeOrderItems(
+  [{ name: 'TIRZ 10MG (Kit (10))', sku: 'TIRZ-10MG-KIT', qty: 1 }],
+  catalog
+);
+assert.equal(shopKitLabel.ok, true, '"X (Kit (10))" must not read as an unknown product');
+assert.equal(shopKitLabel.items[0].name, 'TIRZ 10MG (10-Pack / Kit)');
+assert.equal(shopKitLabel.items[0].unit_price_cents, 34500);
+assert.equal(shopKitLabel.peptideKits, 1);
+
 const reta66 = normalizeOrderItems(
   [{ name: 'RETA 66MG (Vial)', sku: 'RETA-66MG-VIAL', qty: 2 }],
   catalog

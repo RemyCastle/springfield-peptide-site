@@ -30,7 +30,9 @@ export function skuFrom(name, kind) {
 
 export function stripLineSuffix(itemName) {
   return String(itemName || '')
-    .replace(/\s+\((?:10-Pack \/ Kit|Kit|Vial)\)\s*$/i, '')
+    // The shop labels kits "X (Kit (10))"; also accept "(Kit)", "(10-Pack / Kit)", "(Vial)".
+    // (Kept in sync with shared/customer.js.)
+    .replace(/\s+\((?:10-Pack \/ Kit|Kit \(10\)|Kit|Vial)\)\s*$/i, '')
     .trim();
 }
 
