@@ -688,6 +688,7 @@
           Each payment is paired with the show-me-source order for the same customer (nicknames and typos are allowed).
           Fix anything wrong with the buttons. Only emails sent to that address count.
         </p>
+        <div id="walletBalanceCard" class="admin-card p-4 mb-4"><p class="text-zinc-500 text-sm">Reading wallet…</p></div>
         <p id="moneyMsg" class="text-sm mb-4 hidden"></p>
         <div id="moneyBody" class="space-y-5 text-sm text-zinc-300">Loading…</div>
       </div>
@@ -1057,7 +1058,7 @@
       window.scrollTo({ top: 0 });
       if (tab === 'orders') await loadOrders();
       if (tab === 'place') await loadPlaceQueue();
-      if (tab === 'money') await loadMoney();
+      if (tab === 'money') { loadWalletBalance(); await loadMoney(); }
       if (tab === 'products') {
         await loadSuppliersCache();
         await loadProducts();
@@ -1445,6 +1446,48 @@
         <button type="button" data-money-notsale="${escapeAttr(p.key)}" class="text-[11px] border border-zinc-600 text-zinc-300 px-2 py-0.5 rounded-lg">Not a Sale</button>
         ${linked ? `<button type="button" data-money-auto="${escapeAttr(p.key)}" class="text-[11px] text-zinc-500 underline">Undo</button>` : ''}
       </div>`;
+    }
+
+    async function loadWalletBalance() {
+      const box = document.getElementById('walletBalanceCard');
+      if (!box) return;
+      box.innerHTML = '<p class="text-zinc-500 text-sm">Reading wallet…</p>';
+      let d;
+      try {
+        const res = await fetch('/api/admin/wallet', { credentials: 'same-origin', cache: 'no-store' });
+        if (res.status === 401) return showLogin();
+        d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) throw new Error(d.error || d.message || ('HTTP ' + res.status));
+      } catch (err) {
+        box.innerHTML = `<div class="flex items-center justify-between gap-2"><p class="font-semibold text-white">Wallet balance</p>
+          <button type="button" id="walletReload" class="text-xs border border-zinc-600 text-zinc-300 px-2 py-1 rounded-lg">↻ Retry</button></div>
+          <p class="text-red-400 text-sm mt-1">Could not read balances: ${escapeHtml(String(err && err.message || err))}</p>`;
+        return;
+      }
+      const amt2 = (v) => (typeof v === 'number' ? v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+      const sol = typeof d.sol === 'number' ? d.sol.toLocaleString(undefined, { maximumFractionDigits: 4 }) : '—';
+      const addr = String(d.wallet || '');
+      const short = addr ? addr.slice(0, 4) + '…' + addr.slice(-4) : '';
+      const tokCard = (t) => `<div class="rounded-xl bg-black/20 border border-[#FDD700]/15 p-3">
+          <p class="text-[11px] uppercase tracking-wide text-zinc-500">${escapeHtml(t.label || '')}</p>
+          <p class="text-xl font-bold tabular-nums ${t.amount == null ? 'text-amber-300' : 'text-zinc-100'}">${t.amount == null ? '—' : '$' + amt2(t.amount)}</p>
+        </div>`;
+      box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <p class="font-semibold text-white">Wallet balance <span class="text-[11px] font-normal text-zinc-500">· Solana</span></p>
+            <p class="text-xs text-zinc-500">Stablecoins total <strong class="text-emerald-300 tabular-nums">$${amt2(d.stable_total)}</strong>${short ? ` · <a href="${escapeAttr(d.explorer || '#')}" target="_blank" rel="noopener" class="underline hover:text-zinc-300" title="${escapeAttr(addr)}">${escapeHtml(short)} ↗</a>` : ''}</p>
+          </div>
+          <button type="button" id="walletReload" class="text-xs border border-zinc-600 text-zinc-300 px-2 py-1 rounded-lg">↻ Refresh</button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          ${(d.tokens || []).map(tokCard).join('')}
+          <div class="rounded-xl bg-black/20 border border-zinc-700/40 p-3">
+            <p class="text-[11px] uppercase tracking-wide text-zinc-500">SOL <span class="normal-case text-zinc-600">· gas</span></p>
+            <p class="text-xl font-bold tabular-nums text-zinc-300">${sol}</p>
+          </div>
+        </div>
+        <p class="text-[11px] text-zinc-500 mt-2">Live from the Solana blockchain${d.checked_at ? ' · ' + new Date(d.checked_at).toLocaleTimeString() : ''}. Receive-only wallet.${(d.tokens || []).some((t) => t.amount == null) ? ' <span class="text-amber-300">Some balances could not be read — tap Refresh.</span>' : ''}</p>`;
     }
 
     async function loadMoney() {
@@ -2452,6 +2495,7 @@
       const d = await res.json();
       const usd = (c) => (c == null ? '—' : '$' + (Number(c) / 100).toFixed(2));
       const isPartner = d.scope === 'partner';
+      const showCost = d.cost_cents != null;
 
       if (totals) {
         const tone = d.profit_cents == null ? '' : d.profit_cents > 0 ? 'good' : 'bad';
@@ -2461,9 +2505,9 @@
             reportStatCard('Their profit', usd(d.profit_cents), 'revenue minus cost', tone) +
             reportStatCard('Their margin', d.margin_pct == null ? '—' : d.margin_pct + '%', '', tone)
           : reportStatCard('Revenue', usd(d.revenue_cents), d.orders + ' orders · ' + d.units + ' units') +
-            reportStatCard('Units Sold', String(d.units), 'vials + packs') +
-            reportStatCard('Orders', String(d.orders), 'paid, shipped or complete') +
-            reportStatCard('Net Profit', '—', 'needs a supplier cost per product');
+            reportStatCard('Net Profit', showCost ? usd(d.profit_cents) : '—', showCost ? 'revenue minus SMS cost' : 'add SMS prices in Codes', tone) +
+            reportStatCard('Margin', (showCost && d.margin_pct != null) ? d.margin_pct + '%' : '—', showCost ? 'net' : '', tone) +
+            reportStatCard('Shipping', usd(d.shipping_cents), 'collected · separate from profit');
       }
 
       if (channels && d.channels && d.channels.length) {
@@ -2519,7 +2563,7 @@
             '<td class="px-3 py-2 text-zinc-100">' + escapeHtml(p.product) + '</td>' +
             '<td class="px-3 py-2 text-center text-zinc-300">' + p.units + '</td>' +
             '<td class="px-3 py-2 text-right text-zinc-100">' + usd(p.revenue_cents) + '</td>' +
-            (isPartner
+            (showCost
               ? '<td class="px-3 py-2 text-right text-zinc-400">' + usd(p.cost_cents) + '</td>' +
                 '<td class="px-3 py-2 text-right font-semibold ' + tone + '">' + usd(p.profit_cents) + '</td>' +
                 '<td class="px-3 py-2 text-right ' + tone + '">' +
@@ -2534,7 +2578,7 @@
         '<thead class="text-left text-zinc-400 text-xs uppercase tracking-wide"><tr>' +
         '<th class="px-3 py-2">Product</th><th class="px-3 py-2 text-center">Units</th>' +
         '<th class="px-3 py-2 text-right">Revenue</th>' +
-        (isPartner
+        (showCost
           ? '<th class="px-3 py-2 text-right">Cost</th><th class="px-3 py-2 text-right">Profit</th><th class="px-3 py-2 text-right">Margin</th>'
           : '') +
         '</tr></thead><tbody>' + rows + '</tbody></table>';
@@ -3505,7 +3549,10 @@
     document.getElementById('tabSuppliers')?.addEventListener('click', () => switchTab('suppliers'));
     document.getElementById('tabPlace')?.addEventListener('click', () => switchTab('place'));
     document.getElementById('tabMoney')?.addEventListener('click', () => switchTab('money'));
-    document.getElementById('moneyReloadBtn')?.addEventListener('click', () => loadMoney());
+    document.getElementById('moneyReloadBtn')?.addEventListener('click', () => { loadWalletBalance(); loadMoney(); });
+    document.getElementById('walletBalanceCard')?.addEventListener('click', (e) => {
+      if (e.target.closest('#walletReload')) loadWalletBalance();
+    });
     document.getElementById('placeReloadBtn')?.addEventListener('click', () => loadPlaceQueue());
     document.getElementById('tabSync')?.addEventListener('click', () => switchTab('sync'));
     document.getElementById('syncReloadBtn')?.addEventListener('click', () => loadSupplierSync());
