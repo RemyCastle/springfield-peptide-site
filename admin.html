@@ -1060,25 +1060,36 @@
       for (const t of ['checkpay', 'codes', 'tools', 'email']) document.getElementById(t + 'Panel')?.classList.toggle('hidden', activeTab !== t);
     }
 
+    // Tab content stays in the DOM when hidden, so re-render a tab only when it hasn't been
+    // loaded in the last couple of minutes. Switching back is then instant instead of blanking
+    // and re-fetching every time (the Money tab even re-parses emails). Reload buttons and the
+    // post-action refreshes call the loaders directly, so data stays current after any change.
+    const tabLoadedAt = {};
+    const TAB_TTL_MS = 120000;
+    const tabFresh = (tab) => tabLoadedAt[tab] && Date.now() - tabLoadedAt[tab] < TAB_TTL_MS;
+    function markTabLoaded(tab) { tabLoadedAt[tab] = Date.now(); }
+
     async function switchTab(tab) {
       if (!TABS.includes(tab)) tab = 'orders';
       activeTab = tab;
       try { localStorage.setItem(TAB_KEY, tab); history.replaceState(null, '', '#' + tab); } catch (_) {}
       setTabStyles();
       window.scrollTo({ top: 0 });
+      if (tab === 'email') { loadEmail(); return; }   // one-time iframe src; nothing to re-fetch
+      if (tabFresh(tab)) return;                       // already on screen and recent — show it instantly
       if (tab === 'orders') await loadOrders();
-      if (tab === 'place') await loadPlaceQueue();
-      if (tab === 'money') { loadWalletBalance(); await loadMoney(); }
-      if (tab === 'products') {
+      else if (tab === 'place') await loadPlaceQueue();
+      else if (tab === 'money') { loadWalletBalance(); await loadMoney(); }
+      else if (tab === 'products') {
         await loadSuppliersCache();
         await loadProducts();
       }
-      if (tab === 'sync') await loadSupplierSync();
-      if (tab === 'report') await loadReport();
-      if (tab === 'checkpay') await loadCheckpay();
-      if (tab === 'codes') await loadCodes();
-      if (tab === 'tools') await loadTools();
-      if (tab === 'email') loadEmail();
+      else if (tab === 'sync') await loadSupplierSync();
+      else if (tab === 'report') await loadReport();
+      else if (tab === 'checkpay') await loadCheckpay();
+      else if (tab === 'codes') await loadCodes();
+      else if (tab === 'tools') await loadTools();
+      markTabLoaded(tab);
     }
 
     /* ---------- Email (embedded SPBC Mail inbox) ---------- */
