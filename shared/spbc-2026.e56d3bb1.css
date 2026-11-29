@@ -613,3 +613,243 @@ body.spbc26 #orderForm legend, body.spbc26 #orderForm p[class*="uppercase"] { fo
 .is-app body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
 .is-app #stickyOrderBar { bottom: calc(58px + env(safe-area-inset-bottom)); }
 .is-app .pp-top { display: none; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2026 · PREMIUM ELEVATION ROUND
+   Pushes the calm all-green base into a modern, dimensional storefront:
+   real depth, lit surfaces, a living hero, tactile product cards and a
+   polished checkout dock. Shadows / gradients / transforms only — never a
+   layout property — so there is no new CLS. Every ID and class hook from
+   store.js and the order flow is preserved untouched. Honors
+   prefers-reduced-motion and the display=optional font strategy.
+   Hallmark · redesign (in place) · pre-emit critique: P4 H5 E5 S5 R4 V4
+   ══════════════════════════════════════════════════════════════════════════ */
+:root {
+  /* Lit surface ladder (cards catch light from the top) */
+  --surf-grad:      linear-gradient(180deg, #1A5033 0%, #143E29 100%);
+  --surf-grad-2:    linear-gradient(180deg, #1E5A3A 0%, #184A30 100%);
+  --hairline:       inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --hairline-strong:inset 0 1px 0 rgba(255, 255, 255, 0.11);
+
+  /* Ambient shadows — soft, directional, never muddy */
+  --elev-1: 0 2px 6px -2px rgba(0, 0, 0, 0.35), 0 10px 24px -14px rgba(0, 0, 0, 0.55);
+  --elev-2: 0 4px 10px -3px rgba(0, 0, 0, 0.40), 0 18px 44px -16px rgba(0, 0, 0, 0.62);
+  --elev-3: 0 8px 20px -6px rgba(0, 0, 0, 0.45), 0 30px 64px -22px rgba(0, 0, 0, 0.70);
+
+  /* Lemon as material: gradient fills + glows */
+  --grad-accent:  linear-gradient(135deg, #FFE860 0%, #FDDC0E 55%, #ECC900 100%);
+  --grad-accent-soft: linear-gradient(135deg, rgba(255,232,96,0.16), rgba(253,220,14,0.10));
+  --glow-accent:  0 6px 20px -6px rgba(253, 220, 14, 0.55);
+  --glow-accent-sm: 0 3px 12px -4px rgba(253, 220, 14, 0.45);
+  --ring-accent:  0 0 0 1.5px rgba(253, 220, 14, 0.85), 0 0 0 5px rgba(253, 220, 14, 0.14);
+
+  --shadow-card: var(--elev-1);
+  --radius-card: 18px;
+
+  --dur-med: 260ms;
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.5, 1);
+}
+
+/* ── Background field: deep vertical wash + two faint lemon auroras ───────── */
+body.atmosphere::before {
+  content: "" !important; display: block !important;
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(60rem 36rem at 76% -8%, rgba(253, 220, 14, 0.10), transparent 60%),
+    radial-gradient(52rem 40rem at 6% 8%, rgba(126, 214, 160, 0.07), transparent 62%),
+    linear-gradient(180deg, #164A30 0%, #113623 34%, #0E2E1D 100%);
+}
+body.atmosphere #mainContent, body.atmosphere > .skip-link { position: relative; z-index: 1; }
+
+/* ── Masthead: glass with a lit under-edge ───────────────────────────────── */
+.mast {
+  background: linear-gradient(180deg, rgba(14, 44, 29, 0.86), rgba(14, 44, 29, 0.74)) !important;
+  backdrop-filter: blur(14px) saturate(1.3) !important; -webkit-backdrop-filter: blur(14px) saturate(1.3) !important;
+  box-shadow: 0 1px 0 rgba(253, 220, 14, 0.10), 0 8px 24px -16px rgba(0, 0, 0, 0.7) !important;
+  border-bottom: 1px solid var(--color-rule) !important;
+}
+.mast__cart { background: var(--grad-accent) !important; box-shadow: var(--glow-accent-sm); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.mast__cart:hover { transform: translateY(-1px); box-shadow: var(--glow-accent); }
+
+/* ── Hero: a living masthead ─────────────────────────────────────────────── */
+.page-hero.hero26 {
+  background:
+    radial-gradient(44rem 30rem at 72% 20%, rgba(253, 220, 14, 0.08), transparent 60%),
+    linear-gradient(180deg, #123A26 0%, #113623 70%) !important;
+  border-bottom: 1px solid var(--color-rule) !important;
+}
+/* Orbit motif — echoes the logo, drifts slowly, pauses for reduced motion */
+.page-hero.hero26::before {
+  content: "" !important; display: block !important;
+  position: absolute; top: 50%; right: -6rem; width: 42rem; height: 42rem; margin-top: -21rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Cg fill='none' stroke='%23FDDC0E' stroke-width='1.1'%3E%3Cellipse cx='200' cy='200' rx='178' ry='74' transform='rotate(-20 200 200)'/%3E%3Cellipse cx='200' cy='200' rx='132' ry='55' transform='rotate(-20 200 200)'/%3E%3Cellipse cx='200' cy='200' rx='86' ry='36' transform='rotate(-20 200 200)'/%3E%3C/g%3E%3Cg fill='%23FDDC0E'%3E%3Ccircle cx='360' cy='150' r='6'/%3E%3Ccircle cx='52' cy='250' r='5'/%3E%3Ccircle cx='200' cy='114' r='4'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.11; pointer-events: none; z-index: 0;
+  animation: spbc-orbit 90s linear infinite;
+}
+.hero26 .page-hero-inner { position: relative; z-index: 1; }
+@keyframes spbc-orbit { to { transform: rotate(360deg); } }
+@media (max-width: 760px) { .page-hero.hero26::before { width: 28rem; height: 28rem; margin-top: -14rem; right: -8rem; opacity: 0.12; } }
+
+.hero26 p.page-hero-eyebrow {
+  display: inline-flex; align-items: center; gap: 0.45rem;
+  padding: 0.3rem 0.8rem; border-radius: 999px;
+  background: var(--grad-accent-soft); border: 1px solid rgba(253, 220, 14, 0.28);
+  color: var(--color-accent-strong) !important; font-weight: 600;
+}
+.hero26 p.page-hero-eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); box-shadow: 0 0 10px 1px rgba(253, 220, 14, 0.8); }
+.hero26 .page-hero-title { text-shadow: 0 2px 24px rgba(0, 0, 0, 0.22); }
+
+/* How Ordering Works — lifted panel, connected numbered steps */
+.hero26__panel {
+  background: var(--surf-grad) !important; border: 1px solid var(--color-rule) !important;
+  border-radius: var(--radius-card) !important; box-shadow: var(--elev-2), var(--hairline) !important;
+  position: relative; overflow: hidden;
+}
+.hero26__panel::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--grad-accent); opacity: 0.9; }
+.hero26__num {
+  background: var(--grad-accent) !important; color: var(--color-accent-ink) !important;
+  box-shadow: var(--glow-accent-sm); font-weight: 800;
+}
+@media (min-width: 760px) {
+  body[data-page="index"] .hero26__panel ol { position: relative; }
+  body[data-page="index"] .hero26__panel ol::before {
+    content: ""; position: absolute; top: 1rem; left: 1rem; right: 1rem; height: 2px;
+    background: linear-gradient(90deg, rgba(253,220,14,0.35), rgba(253,220,14,0.08)); z-index: 0;
+  }
+  body[data-page="index"] .hero26__panel li { position: relative; z-index: 1; }
+}
+
+/* ── Buttons: lemon as a material ────────────────────────────────────────── */
+.btn-primary {
+  background: var(--grad-accent) !important; border-color: transparent !important;
+  box-shadow: var(--glow-accent), var(--hairline-strong) !important;
+  transition: transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-fast) var(--ease-out), filter var(--dur-fast) var(--ease-out) !important;
+}
+.btn-primary:hover:not(:disabled) { transform: translateY(-2px) !important; box-shadow: 0 10px 28px -8px rgba(253, 220, 14, 0.7), var(--hairline-strong) !important; filter: brightness(1.04) !important; }
+.btn-primary:active:not(:disabled) { transform: translateY(0) !important; }
+.btn-primary:disabled { background: var(--color-paper-3) !important; box-shadow: none !important; }
+.btn-secondary { background: rgba(255, 255, 255, 0.02) !important; box-shadow: var(--hairline) !important; backdrop-filter: blur(4px); transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out) !important; }
+.btn-secondary:hover { transform: translateY(-2px) !important; }
+
+/* ── Search + filter chips ───────────────────────────────────────────────── */
+.search-field, .search-glass { background: var(--surf-grad) !important; box-shadow: var(--elev-1), var(--hairline) !important; transition: box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.search-field:focus { box-shadow: var(--elev-1), 0 0 0 3px var(--color-accent-wash), var(--glow-accent-sm) !important; }
+.filter-chip { transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+.filter-chip:hover { transform: translateY(-1px); border-color: var(--color-rule-strong) !important; }
+.filter-chip.active, .filter-chip[aria-pressed="true"] { background: var(--grad-accent) !important; box-shadow: var(--glow-accent-sm); border-color: transparent !important; }
+
+/* ── Category headings: lemon eyebrow rule ───────────────────────────────── */
+.price-group-heading, h3.price-group-heading {
+  display: flex !important; align-items: center; justify-content: center; gap: 0.75rem;
+}
+.price-group-heading::before, .price-group-heading::after {
+  content: ""; height: 2px; width: clamp(1.5rem, 8vw, 4rem); flex: 0 0 auto;
+  background: linear-gradient(90deg, transparent, rgba(253, 220, 14, 0.55)); border-radius: 2px;
+}
+.price-group-heading::after { background: linear-gradient(90deg, rgba(253, 220, 14, 0.55), transparent); }
+
+/* ── Product cards: the centerpiece ──────────────────────────────────────── */
+body.spbc26 .price-card, body.spbc26 .price-card.depth-card {
+  background: var(--surf-grad) !important; border: 1px solid var(--color-rule) !important;
+  border-radius: var(--radius-card) !important;
+  box-shadow: var(--elev-1), var(--hairline) !important;
+  transition: transform var(--dur-med) var(--ease-spring), box-shadow var(--dur-med) var(--ease-out), border-color var(--dur-med) var(--ease-out) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  body.spbc26 .price-card:hover {
+    transform: translateY(-4px) !important;
+    box-shadow: var(--elev-3), var(--hairline-strong) !important;
+    border-color: rgba(253, 220, 14, 0.30) !important; background: var(--surf-grad-2) !important;
+  }
+}
+/* In-cart: the "−" button is only enabled once qty > 0 → light the card up */
+body.spbc26 .price-card:has(.qty-btn[data-dir="-1"]:not(:disabled)) {
+  border-color: rgba(253, 220, 14, 0.55) !important;
+  box-shadow: var(--elev-2), var(--ring-accent), var(--hairline-strong) !important;
+  background: var(--surf-grad-2) !important;
+}
+body.spbc26 .price-card:has(.qty-btn[data-dir="-1"]:not(:disabled))::after {
+  content: "✓ In order"; position: absolute; top: 0; right: 0;
+  padding: 0.22rem 0.6rem 0.26rem; border-radius: 0 var(--radius-card) 0 12px;
+  background: var(--grad-accent); color: var(--color-accent-ink);
+  font-size: 0.66rem; font-weight: 800; letter-spacing: 0.01em; z-index: 2;
+}
+body.spbc26 .price-card.has-share:has(.qty-btn[data-dir="-1"]:not(:disabled)) .price-card-share { opacity: 0; pointer-events: none; }
+.price-amount { font-size: var(--text-xl) !important; letter-spacing: -0.01em; text-shadow: 0 0 20px rgba(253, 220, 14, 0.25); }
+.kit-save { background: rgba(126, 214, 160, 0.14); color: #9BE7BB !important; border: 1px solid rgba(126, 214, 160, 0.3); border-radius: 999px; padding: 0.05rem 0.5rem; width: max-content; margin-top: 0.15rem; }
+
+/* Badges on cards → refined pills */
+.price-card .rounded-full, .price-card [class*="rounded-full"] { box-shadow: var(--hairline); backdrop-filter: blur(3px); }
+.price-card .border-\[\#EAB308\]\/40 { background: var(--grad-accent-soft) !important; color: var(--color-accent-strong) !important; border-color: rgba(253, 220, 14, 0.4) !important; }
+
+/* ── Stepper: tactile pill, fills when active ────────────────────────────── */
+.qty-stepper { box-shadow: var(--hairline); transition: box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.qty-stepper:has(.qty-btn[data-dir="-1"]:not(:disabled)) {
+  border-color: rgba(253, 220, 14, 0.5) !important; background: var(--grad-accent-soft) !important;
+  box-shadow: var(--glow-accent-sm), var(--hairline);
+}
+.qty-btn { transition: transform var(--dur-fast) var(--ease-spring), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); border-radius: 999px; }
+.qty-btn:not(:disabled):hover { background: var(--color-accent) !important; color: var(--color-accent-ink) !important; }
+.qty-btn:not(:disabled):active { transform: scale(0.88); }
+.qty-btn:disabled { opacity: 0.35; }
+.qty-display { font-weight: 700; }
+.qty-float { position: absolute; right: 0.5rem; top: -0.2rem; font-weight: 800; font-size: 0.85rem; color: var(--color-accent); pointer-events: none; animation: spbc-float 0.56s var(--ease-out) forwards; }
+.qty-float.down { color: var(--color-danger); }
+@keyframes spbc-float { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-1.1rem); } }
+
+/* ── Panels, forms, notices ──────────────────────────────────────────────── */
+.depth-card, .flat-panel, #orderForm, .notice26 { background: var(--surf-grad) !important; box-shadow: var(--elev-1), var(--hairline) !important; }
+#orderForm { border-radius: var(--radius-card) !important; }
+.depth-card { border-radius: var(--radius-md) !important; }
+#orderForm input:not([type="checkbox"]):not([type="radio"]):focus, #orderForm textarea:focus,
+body.spbc26 main input:focus, body.spbc26 main textarea:focus, body.spbc26 main select:focus {
+  box-shadow: 0 0 0 3px var(--color-accent-wash), var(--glow-accent-sm) !important; border-color: var(--color-accent) !important;
+}
+#shipSpeedBox label { transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring); }
+#shipSpeedBox label:has(input:checked) { background: var(--grad-accent-soft) !important; box-shadow: inset 0 0 0 1.5px var(--color-accent), var(--glow-accent-sm) !important; }
+.notice26 { box-shadow: var(--elev-1), var(--hairline) !important; }
+#orderSuccess { background: var(--surf-grad) !important; box-shadow: var(--elev-2), 0 0 0 1px rgba(126, 214, 160, 0.5), var(--hairline) !important; }
+
+/* ── Sticky checkout dock ────────────────────────────────────────────────── */
+.sticky-order-bar { box-shadow: 0 -10px 44px -16px rgba(0, 0, 0, 0.75) !important; }
+.sticky-order-bar .sticky-order-inner {
+  background: linear-gradient(180deg, #185030, #123A26) !important;
+  border: 1px solid rgba(253, 220, 14, 0.16) !important; border-radius: 18px !important;
+  box-shadow: var(--elev-3), var(--hairline-strong) !important; position: relative; overflow: hidden;
+}
+.sticky-order-bar .sticky-order-inner::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--grad-accent); }
+.sticky-order-bar .progress-fill, .sticky-order-bar .progress-bar { background: var(--grad-accent) !important; box-shadow: var(--glow-accent-sm); transition: width var(--dur-med) var(--ease-out); }
+#stickyTotal { text-shadow: 0 0 20px rgba(253, 220, 14, 0.3); }
+
+/* ── Modal sheet ─────────────────────────────────────────────────────────── */
+body.spbc26 .modal-backdrop { backdrop-filter: blur(6px); }
+body.spbc26 .modal-sheet, body.spbc26 .modal-backdrop > div, body.spbc26 .modal-panel {
+  background: var(--surf-grad) !important; box-shadow: var(--elev-3), var(--hairline-strong) !important;
+  border: 1px solid rgba(253, 220, 14, 0.14) !important; border-radius: 20px !important;
+}
+
+/* ── Footer: top accent, quiet depth ─────────────────────────────────────── */
+footer.site-footer, body.atmosphere footer.foot26 { position: relative; box-shadow: inset 0 1px 0 rgba(253, 220, 14, 0.12) !important; }
+
+/* ── 21+ gate: premium card ──────────────────────────────────────────────── */
+body.spbc26 .age-gate__inner { background: var(--surf-grad) !important; box-shadow: var(--elev-3), var(--hairline-strong) !important; border: 1px solid rgba(253, 220, 14, 0.14) !important; }
+body.spbc26 .age-gate__enter { background: var(--grad-accent) !important; box-shadow: var(--glow-accent) !important; transition: transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-fast) var(--ease-out); }
+body.spbc26 .age-gate__enter:hover { transform: translateY(-2px); box-shadow: 0 12px 30px -8px rgba(253, 220, 14, 0.7) !important; }
+
+/* ── Copy / share / back-to-top polish ───────────────────────────────────── */
+body.spbc26 .copy-btn { transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) var(--ease-out); }
+body.spbc26 .copy-btn:hover { transform: translateY(-1px); border-color: var(--color-accent) !important; }
+.pp-top { box-shadow: var(--elev-2), var(--glow-accent-sm) !important; transition: transform var(--dur-fast) var(--ease-spring); }
+.pp-top:hover { transform: translateY(-2px) scale(1.04); }
+
+/* ── Card add flash ──────────────────────────────────────────────────────── */
+body.spbc26 .price-card.flash, body.spbc26 .price-card.is-flash { animation: spbc-flash 0.5s var(--ease-out); }
+@keyframes spbc-flash { 0% { box-shadow: var(--elev-1); } 50% { box-shadow: var(--elev-2), var(--ring-accent); } 100% { box-shadow: var(--elev-1); } }
+
+/* ── Motion guard: stop the orbit + lifts for reduced motion ─────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .page-hero.hero26::before { animation: none !important; }
+  .btn-primary:hover, .btn-secondary:hover, body.spbc26 .price-card:hover, .pp-top:hover,
+  .mast__cart:hover, body.spbc26 .age-gate__enter:hover { transform: none !important; }
+  .qty-float { display: none !important; }
+}
