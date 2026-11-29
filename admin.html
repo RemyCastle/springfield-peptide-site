@@ -406,6 +406,7 @@
         <details class="acct-menu">
           <summary class="btn-ghost-admin">Account</summary>
           <div class="acct-menu__panel">
+            <button id="enablePushBtn" type="button" class="btn-ghost-admin">🔔 Enable alerts</button>
             <button id="changePwBtn" type="button" class="btn-ghost-admin">Change Password</button>
             <button id="logoutBtn" type="button" class="btn-ghost-admin">Log Out</button>
           </div>
@@ -3799,5 +3800,75 @@
     checkSession();
   </script>
   <script src="/shared/admin-tools.fc540c89.js"></script>
+  <script>
+  /* Native Web Push for the installed admin PWA. Alerts arrive from the spbc-orders worker
+     and show as notifications from this app. On iPhone, push works only after Add to Home
+     Screen + opening the installed app (Apple requirement). */
+  (function () {
+    var VAPID_PUBLIC = 'BHPn7drSgE-oR8JJ1SqRaFrOXwl0NtaVKcjMtDVXxe4TsQ9MM0Z8dXNSDkDPt24UvybUZSsBBhF7df4ZLWCRnVc';
+    var supported = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+    var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent);
+    var swReg = null;
+    function btn() { return document.getElementById('enablePushBtn'); }
+    function b64ToU8(s) {
+      var pad = '='.repeat((4 - (s.length % 4)) % 4);
+      var b = (s + pad).replace(/-/g, '+').replace(/_/g, '/');
+      var raw = atob(b), a = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) a[i] = raw.charCodeAt(i);
+      return a;
+    }
+    async function ensureSW() {
+      if (!('serviceWorker' in navigator)) return null;
+      if (swReg) return swReg;
+      swReg = await navigator.serviceWorker.register('/admin-sw.js');
+      await navigator.serviceWorker.ready;
+      return swReg;
+    }
+    async function refresh() {
+      var b = btn(); if (!b) return;
+      if (!supported) { b.textContent = '🔔 Alerts need the app'; b.dataset.state = 'na'; return; }
+      try {
+        var reg = await ensureSW();
+        var sub = reg && (await reg.pushManager.getSubscription());
+        if (sub && Notification.permission === 'granted') { b.textContent = '🔔 Alerts on · Send test'; b.dataset.state = 'on'; }
+        else { b.textContent = '🔔 Enable alerts'; b.dataset.state = 'off'; }
+      } catch (_) { b.textContent = '🔔 Enable alerts'; b.dataset.state = 'off'; }
+    }
+    async function enable() {
+      var b = btn();
+      if (!supported) { alert('Add this app to your Home Screen, open it from there, then tap Enable alerts.'); return; }
+      if (isIOS && !isStandalone) { alert('On iPhone: tap the Share button → Add to Home Screen, open “SPBC admin” from your Home Screen, then tap Enable alerts.'); return; }
+      b.disabled = true; var old = b.textContent; b.textContent = '…';
+      try {
+        var perm = await Notification.requestPermission();
+        if (perm !== 'granted') { b.textContent = '🔔 Blocked — allow in settings'; b.disabled = false; b.dataset.state = 'off'; return; }
+        var reg = await ensureSW();
+        var sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(VAPID_PUBLIC) });
+        var res = await fetch('/api/admin/push?action=subscribe', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
+        if (res.status === 401) { alert('Please log in first, then enable alerts.'); b.textContent = old; b.disabled = false; return; }
+        if (!res.ok) throw new Error('save failed ' + res.status);
+        b.textContent = '🔔 Alerts on · Send test'; b.dataset.state = 'on'; b.disabled = false;
+      } catch (e) { b.textContent = old; b.disabled = false; alert('Could not enable alerts: ' + ((e && e.message) || e)); }
+    }
+    async function sendTest() {
+      var b = btn(); b.disabled = true; b.textContent = 'Sending…';
+      try {
+        var r = await fetch('/api/admin/push?action=test', { method: 'POST', credentials: 'same-origin' });
+        var d = await r.json().catch(function () { return {}; });
+        b.textContent = (r.ok && d.sent > 0) ? '🔔 Sent — check your phone' : '🔔 Alerts on · Send test';
+      } catch (_) { b.textContent = '🔔 Alerts on · Send test'; }
+      setTimeout(function () { b.disabled = false; refresh(); }, 2800);
+    }
+    document.addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'enablePushBtn') {
+        e.preventDefault();
+        if (btn().dataset.state === 'on') sendTest(); else enable();
+      }
+    });
+    if ('serviceWorker' in navigator) { ensureSW().then(refresh).catch(refresh); } else { refresh(); }
+  })();
+  </script>
 </body>
 </html>
