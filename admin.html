@@ -297,6 +297,15 @@
     .acct-menu__panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; display: grid; gap: 0.4rem; min-width: 12rem;
       padding: 0.5rem; background: var(--a-paper-2); border: 1px solid var(--a-line); border-radius: 0.75rem; box-shadow: 0 12px 30px rgba(0,0,0,.18); }
     .acct-menu__panel .btn-ghost-admin { width: 100%; text-align: left; background: var(--a-paper-2); border-color: var(--a-line-2); color: var(--a-ink); }
+    /* Account dropdown must clear the sticky header and the tiles below it. The shared
+       header's inner wrapper uses overflow-x:clip + its own z-index:1 stacking context,
+       which trapped the menu behind the content. This admin header carries no nav, so it
+       is safe to let the inner overflow and lift the whole header above the page. */
+    .site-header[data-site-header] { z-index: 60; }
+    .site-header[data-site-header] .site-header__inner { overflow: visible; }
+    .acct-menu { z-index: 60; }
+    .acct-menu[open] { z-index: 70; }
+    .acct-menu__panel { z-index: 70; }
     .site-header__inner { align-items: center; }
     @media (prefers-reduced-motion: no-preference) { #appSection > div:not(.hidden) { animation: admin-in 160ms ease-out; } }
     @keyframes admin-in { from { opacity: 0; } to { opacity: 1; } }
