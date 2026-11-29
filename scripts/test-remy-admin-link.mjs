@@ -1,0 +1,122 @@
+/**
+ * Tests for the Remy Admin link (feat/remy-admin-link): read-only service token + signed hand-off.
+ * Node-assert (SPBC's site has no vitest). Run: node scripts/test-remy-admin-link.mjs
+ */
+import assert from 'node:assert/strict';
+import {
+  verifyServiceToken,
+  requireAdminOrToken,
+  requireAdmin,
+  verifyHandoffToken,
+  signHandoff,
+  sha256Hex,
+} from '../functions/lib/auth.js';
+import { onRequestGet as handoffGet } from '../functions/api/admin/handoff.js';
+
+const TOKEN = 'remy-admin-test-token-123';
+const HANDOFF_SECRET = 'handoff-test-secret-abc';
+const SESSION_SECRET = 'session-test-secret-xyz';
+
+function req(method, path, { token } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  return new Request('https://springfieldpbc.com' + path, { method, headers });
+}
+
+// Minimal D1 mock: nonce single-use + session epoch + login-throttle no-ops.
+function mockDB({ epoch = 0 } = {}) {
+  const nonces = new Set();
+  return {
+    prepare(sql) {
+      let bound = [];
+      const api = {
+        bind: (...a) => { bound = a; return api; },
+        run: async () => {
+          if (/INSERT INTO remy_admin_handoff_nonces/i.test(sql)) {
+            const n = bound[0];
+            if (nonces.has(n)) return { meta: { changes: 0 } };
+            nonces.add(n);
+            return { meta: { changes: 1 } };
+          }
+          return { meta: { changes: 0 } };
+        },
+        first: async () => {
+          if (/admin_session_epoch/i.test(sql)) return epoch ? { value: String(epoch) } : null;
+          if (/COUNT\(\*\)/i.test(sql)) return { n: 0 }; // throttle: never locked in tests
+          return null;
+        },
+      };
+      return api;
+    },
+  };
+}
+
+let pass = 0;
+const ok = (cond, msg) => { assert.ok(cond, msg); pass++; };
+const setCookie = (res) => {
+  const arr = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+  return arr[0] || res.headers.get('set-cookie') || '';
+};
+
+async function main() {
+  const TOKEN_HASH = await sha256Hex(TOKEN);
+  const tokEnv = { REMY_ADMIN_TOKEN_SHA256: TOKEN_HASH };
+  const now = () => Math.floor(Date.now() / 1000);
+
+  // --- Service token ---
+  ok((await verifyServiceToken(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv)) === true, 'good token verifies');
+  ok((await verifyServiceToken(req('GET', '/api/admin/insights', { token: 'wrong' }), tokEnv)) === false, 'wrong token fails');
+  ok((await verifyServiceToken(req('GET', '/api/admin/insights'), tokEnv)) === false, 'missing token fails');
+  ok((await verifyServiceToken(req('GET', '/api/admin/insights', { token: TOKEN }), {})) === false, 'unset hash = feature off');
+
+  // --- Allow-list gate (no cookie; env has no ADMIN_SESSION_SECRET so verifySession is false) ---
+  ok((await requireAdminOrToken(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv)) === null, 'listed GET + token -> allowed');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/wallet', { token: TOKEN }), tokEnv)) === null, 'wallet GET + token -> allowed');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/orders/ABC123', { token: TOKEN }), tokEnv))?.status === 401, 'order DETAIL + token -> 401 (not listed)');
+  ok((await requireAdminOrToken(req('POST', '/api/admin/money', { token: TOKEN }), tokEnv))?.status === 401, 'POST + token -> 401 (writes cookie-only)');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/codes', { token: TOKEN }), tokEnv))?.status === 401, 'non-listed GET + token -> 401');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/insights', { token: 'wrong' }), tokEnv))?.status === 401, 'listed GET + wrong token -> 401');
+  ok((await requireAdmin(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv))?.status === 401, 'requireAdmin stays cookie-only (token -> 401)');
+
+  // --- Hand-off token verification ---
+  const hoEnv = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET };
+  const validT = await signHandoff(HANDOFF_SECRET, { n: 'nonce-valid', iat: now() });
+  ok((await verifyHandoffToken(validT, hoEnv)).ok === true, 'valid hand-off verifies');
+  ok((await verifyHandoffToken(validT, {})).reason === 'off', 'hand-off off when secret unset');
+  const forged = validT.slice(0, -3) + (validT.slice(-3) === 'AAA' ? 'BBB' : 'AAA');
+  ok((await verifyHandoffToken(forged, hoEnv)).reason === 'bad_sig', 'forged signature -> bad_sig');
+  ok((await verifyHandoffToken(await signHandoff('other', { n: 'x', iat: now() }), hoEnv)).reason === 'bad_sig', 'wrong-secret signature -> bad_sig');
+  ok((await verifyHandoffToken(await signHandoff(HANDOFF_SECRET, { n: 'old', iat: now() - 61 }), hoEnv)).reason === 'expired', 'older than 60s -> expired');
+  ok((await verifyHandoffToken(await signHandoff(HANDOFF_SECRET, { n: 'fut', iat: now() + 10 }), hoEnv)).reason === 'future', 'more than 5s future -> refused');
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, DB: mockDB({ epoch: now() }) };
+    ok((await verifyHandoffToken(await signHandoff(HANDOFF_SECRET, { n: 'pe', iat: now() - 5 }), env)).reason === 'pre_epoch', 'issued before sign-out-everywhere -> pre_epoch');
+  }
+
+  // --- Hand-off route (full flow) ---
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'route-ok', iat: now() });
+    const res = await handoffGet({ request: req('GET', '/api/admin/handoff?t=' + encodeURIComponent(t)), env });
+    ok(res.status === 302, 'valid hand-off -> 302');
+    ok(res.headers.get('Location') === '/admin', 'redirects to /admin');
+    ok(/^spbc_admin=.+/.test(setCookie(res)) && /HttpOnly/.test(setCookie(res)), 'sets the normal spbc_admin cookie');
+    const res2 = await handoffGet({ request: req('GET', '/api/admin/handoff?t=' + encodeURIComponent(t)), env });
+    ok(res2.status === 401, 'same token again (replay) -> 401');
+  }
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const res = await handoffGet({ request: req('GET', '/api/admin/handoff?t=aaa.bbb'), env });
+    ok(res.status === 401, 'forged hand-off (route) -> 401');
+  }
+  {
+    const env = { ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() }; // no hand-off secret
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'x', iat: now() });
+    const res = await handoffGet({ request: req('GET', '/api/admin/handoff?t=' + encodeURIComponent(t)), env });
+    ok(res.status === 401, 'hand-off off (no secret) -> 401');
+  }
+
+  console.log(`ok: ${pass} assertions — service token allow-list + signed hand-off; writes cookie-only; both off when secrets unset`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

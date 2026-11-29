@@ -2,12 +2,12 @@
  * GET /api/admin/health -> the things that fail quietly, in one place:
  * orders service, payment emails, owner emails, the 2-hourly sync job and its last errors.
  */
-import { json, requireAdmin } from '../../lib/auth.js';
+import { json, requireAdminOrToken } from '../../lib/auth.js';
 import { proxyOrdersAdmin } from '../../lib/ordersProxy.js';
 import { ensureSyncSchema } from '../../../workers/supplier-sync/src/schema.js';
 
 export async function onRequestGet({ request, env }) {
-  const denied = await requireAdmin(request, env);
+  const denied = await requireAdminOrToken(request, env);
   if (denied) return denied;
   await ensureSyncSchema(env.DB);
   const orders = await proxyOrdersAdmin(env, '/admin/health');

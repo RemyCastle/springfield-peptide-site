@@ -5,14 +5,14 @@
  * key or moves money. Shows the stablecoins customers pay in (USDC / USDT / PYUSD) plus the SOL
  * balance (gas). The same mints as functions/lib/smsCryptoPay.js and spbc-orders solanaPay.ts.
  */
-import { json, requireAdmin } from '../../lib/auth.js';
+import { json, requireAdminOrToken } from '../../lib/auth.js';
 import { TOKENS, isSolanaAddress, rpcClient, DEFAULT_RPC } from '../../lib/smsCryptoPay.js';
 
 /** Remy's Phantom receive wallet (public, receive-only). Matches SOLANA_RECEIVE_ADDRESS. */
 const DEFAULT_RECEIVE_WALLET = 'BjVNkUAw5eckQ5wuh4GaayYa7unceQYPWhnzGX5vuLXE';
 
 export async function onRequestGet({ request, env }) {
-  const denied = await requireAdmin(request, env);
+  const denied = await requireAdminOrToken(request, env);
   if (denied) return denied;
 
   const wallet = String(env.SOLANA_RECEIVE_ADDRESS || DEFAULT_RECEIVE_WALLET).trim();

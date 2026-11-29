@@ -141,6 +141,102 @@ async function requireAdmin(request, env) {
   return null;
 }
 
+// ===========================================================================
+// Remy Admin link (feat/remy-admin-link): a READ-ONLY service token for a short
+// allow-list of GET endpoints, and a single-use signed hand-off that opens the
+// normal admin session. Both are OFF unless their secret is set. Password login
+// and cookie sessions are untouched.
+// ===========================================================================
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str)));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Read-only service token: Authorization: Bearer <token>, whose SHA-256 hex must equal
+ * REMY_ADMIN_TOKEN_SHA256 (only the hash is stored; the token never is). Returns false when the
+ * hash is unset/malformed (feature off) or on any mismatch (constant-time). Grants nothing on its
+ * own — requireAdminOrToken decides which routes accept it.
+ */
+async function verifyServiceToken(request, env) {
+  const expected = String((env && env.REMY_ADMIN_TOKEN_SHA256) || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(expected)) return false; // unset or not a sha-256 hex -> off
+  const auth = request.headers.get('Authorization') || '';
+  const m = /^Bearer\s+(.+)$/i.exec(auth.trim());
+  if (!m) return false;
+  const got = await sha256Hex(m[1].trim());
+  return timingSafeEqualStr(got, expected);
+}
+
+/** The ONLY routes the read-only service token may reach — exact GET paths, enforced here. */
+const SERVICE_TOKEN_GET_ALLOWLIST = Object.freeze([
+  '/api/admin/insights',
+  '/api/admin/orders', // list only; the per-order detail /orders/<n> is deliberately NOT listed
+  '/api/admin/supplier-queue',
+  '/api/admin/money',
+  '/api/admin/wallet',
+  '/api/admin/health',
+  '/api/admin/receipts', // Check-payments list
+]);
+
+function isServiceTokenAllowedPath(request) {
+  try {
+    return request.method === 'GET' && SERVICE_TOKEN_GET_ALLOWLIST.includes(new URL(request.url).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Gate for the read-only allow-listed GET endpoints: a valid cookie session, OR — only on an
+ * allow-listed GET path — a valid service token. Every other route keeps requireAdmin (cookie
+ * only), so a token on a write, detail or non-listed route returns 401.
+ */
+async function requireAdminOrToken(request, env) {
+  if (await verifySession(request, env)) return null;
+  if (isServiceTokenAllowedPath(request) && (await verifyServiceToken(request, env))) return null;
+  return json({ error: 'Unauthorized' }, 401);
+}
+
+const HANDOFF_MAX_AGE_SEC = 60;
+const HANDOFF_FUTURE_SKEW_SEC = 5;
+
+/** Build a hand-off token: b64url(JSON{n,iat}) + "." + b64url(HMAC-SHA256(secret, that b64url)). */
+async function signHandoff(secret, payloadObj) {
+  const payloadB64 = b64urlEncode(new TextEncoder().encode(JSON.stringify(payloadObj)));
+  const sig = await hmacSign(secret, payloadB64);
+  return `${payloadB64}.${sig}`;
+}
+
+/**
+ * Verify a hand-off token's signature, freshness and the sign-out-everywhere epoch. Does NOT
+ * consume the single-use nonce — the route does that with a D1 side effect. Returns
+ * { ok:true, payload:{n,iat} } or { ok:false, reason }.
+ */
+async function verifyHandoffToken(t, env, opts = {}) {
+  const secret = String((env && env.REMY_ADMIN_HANDOFF_SECRET) || '').trim();
+  if (!secret) return { ok: false, reason: 'off' };
+  const parts = String(t || '').split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return { ok: false, reason: 'malformed' };
+  const [payloadB64, sig] = parts;
+  if (!(await hmacVerify(secret, payloadB64, sig))) return { ok: false, reason: 'bad_sig' };
+  let payload;
+  try {
+    payload = JSON.parse(new TextDecoder().decode(b64urlDecodeToBytes(payloadB64)));
+  } catch {
+    return { ok: false, reason: 'bad_payload' };
+  }
+  const iat = Number(payload && payload.iat);
+  const nonce = String((payload && payload.n) || '');
+  if (!Number.isFinite(iat) || !nonce) return { ok: false, reason: 'bad_payload' };
+  const now = Number.isFinite(opts.now) ? opts.now : Math.floor(Date.now() / 1000);
+  if (now - iat > HANDOFF_MAX_AGE_SEC) return { ok: false, reason: 'expired' };
+  if (iat - now > HANDOFF_FUTURE_SKEW_SEC) return { ok: false, reason: 'future' };
+  if (iat < (await sessionEpoch(env))) return { ok: false, reason: 'pre_epoch' };
+  return { ok: true, payload: { n: nonce, iat } };
+}
+
 function formatMoney(n) {
   if (n == null || Number.isNaN(n)) return null;
   const num = Number(n);
@@ -183,6 +279,14 @@ export {
   revokeAllSessions,
   verifySession,
   requireAdmin,
+  requireAdminOrToken,
+  verifyServiceToken,
+  signHandoff,
+  verifyHandoffToken,
+  sha256Hex,
+  isServiceTokenAllowedPath,
+  SERVICE_TOKEN_GET_ALLOWLIST,
+  HANDOFF_MAX_AGE_SEC,
   timingSafeEqualStr,
   productToPublic,
   productToAdmin,
