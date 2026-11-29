@@ -12,6 +12,7 @@ import {
   sha256Hex,
 } from '../functions/lib/auth.js';
 import { onRequestGet as handoffGet } from '../functions/api/admin/handoff.js';
+import { summarizePlaceQueue } from '../functions/api/admin/place-queue-summary.js';
 
 const TOKEN = 'remy-admin-test-token-123';
 const HANDOFF_SECRET = 'handoff-test-secret-abc';
@@ -72,12 +73,15 @@ async function main() {
   // --- Allow-list gate (no cookie; env has no ADMIN_SESSION_SECRET so verifySession is false) ---
   ok((await requireAdminOrToken(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv)) === null, 'listed GET + token -> allowed');
   ok((await requireAdminOrToken(req('GET', '/api/admin/wallet', { token: TOKEN }), tokEnv)) === null, 'wallet GET + token -> allowed');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/place-queue-summary', { token: TOKEN }), tokEnv)) === null, 'place-queue-summary GET + token -> allowed');
   ok((await requireAdminOrToken(req('GET', '/api/admin/orders/ABC123', { token: TOKEN }), tokEnv))?.status === 401, 'order DETAIL + token -> 401 (not listed)');
   ok((await requireAdminOrToken(req('POST', '/api/admin/money', { token: TOKEN }), tokEnv))?.status === 401, 'POST + token -> 401 (writes cookie-only)');
   ok((await requireAdminOrToken(req('POST', '/api/admin/orders', { token: TOKEN }), tokEnv))?.status === 401, 'POST to orders (write) + token -> 401');
   ok((await requireAdminOrToken(req('PATCH', '/api/admin/orders/ABC123', { token: TOKEN }), tokEnv))?.status === 401, 'PATCH to orders detail (write) + token -> 401');
   ok((await requireAdminOrToken(req('GET', '/api/admin/codes', { token: TOKEN }), tokEnv))?.status === 401, 'non-listed GET + token -> 401');
   ok((await requireAdminOrToken(req('GET', '/api/admin/supplier-queue', { token: TOKEN }), tokEnv))?.status === 401, 'supplier-queue + token -> 401 (pulled: server-side per-order PII)');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/money', { token: TOKEN }), tokEnv))?.status === 401, 'money GET + token -> 401 (removed: full ledger PII)');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/orders', { token: TOKEN }), tokEnv))?.status === 401, 'orders LIST + token -> 401 (removed: customer rows)');
   ok((await requireAdminOrToken(req('GET', '/api/admin/insights', { token: 'wrong' }), tokEnv))?.status === 401, 'listed GET + wrong token -> 401');
   ok((await requireAdmin(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv))?.status === 401, 'requireAdmin stays cookie-only (token -> 401)');
 
@@ -119,7 +123,29 @@ async function main() {
     ok(res.status === 401, 'hand-off off (no secret) -> 401');
   }
 
-  console.log(`ok: ${pass} assertions — service token allow-list + signed hand-off; writes cookie-only; both off when secrets unset`);
+  // --- place-queue-summary: shape + NO PII (the summary is built from PII-laden input) ---
+  {
+    const nowMs = Date.now();
+    const paid = [
+      { order_number: 'AAA1', status: 'paid', paid_at: new Date(nowMs - 3 * 86400000).toISOString(), customer_email: 'jane@example.com', customer_name: 'Jane Doe', ship_line1: '1 Main St', ship_phone: '5551234', ship_city: 'Townsville' },
+      { order_number: 'BBB2', status: 'paid', created_at: new Date(nowMs - 1 * 86400000).toISOString(), customer_email: 'bob@example.com', ship_line1: '2 Oak Ave' },
+      { order_number: 'CCC3', status: 'paid', paid_at: new Date(nowMs - 5 * 86400000).toISOString(), customer_email: 'cid@example.com' }, // already placed
+    ];
+    const s = summarizePlaceQueue(paid, new Set(['CCC3']), nowMs);
+    ok(s.ok === true && s.to_place === 2 && s.awaiting_supplier === 1, 'summary counts: 2 to place, 1 awaiting');
+    ok(s.orders.length === 2, 'summary lists the 2 to-place orders');
+    ok(s.orders.every((o) => Object.keys(o).sort().join(',') === 'days_waiting,order_number,status'), 'each order has ONLY order_number/status/days_waiting');
+    ok(s.oldest_days >= 2.9 && s.oldest_days <= 3.1, 'oldest_days ~3 (oldest unplaced order)');
+    ok(s.orders[s.orders.length - 1].order_number === 'BBB2', 'newest order is last');
+    const str = JSON.stringify(s);
+    ok(!str.includes('@'), 'no email addresses in summary JSON');
+    ok(!/jane|doe|bob|main st|oak ave|townsville|5551234/i.test(str), 'no names/addresses/phones in summary JSON');
+    const piiKey = /name|email|phone|address|line1|line2|ship|city|state|postal|customer|item|amount|total|price/i;
+    const walk = (v) => (Array.isArray(v) ? v.every(walk) : v && typeof v === 'object' ? Object.keys(v).every((k) => !piiKey.test(k) && walk(v[k])) : true);
+    ok(walk(s), 'no PII-shaped keys anywhere in summary');
+  }
+
+  console.log(`ok: ${pass} assertions — token allow-list (least privilege) + signed hand-off + PII-light place-queue summary; writes cookie-only; off when secrets unset`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

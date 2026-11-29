@@ -6,13 +6,13 @@
  *        tag: 'not_sale' this payment is not a sale (refund, training, friends and family)
  *        neither        undo the decision (back to automatic)
  */
-import { json, requireAdmin, requireAdminOrToken } from '../../lib/auth.js';
+import { json, requireAdmin } from '../../lib/auth.js';
 import { ensureSyncSchema, getSetting } from '../../../workers/supplier-sync/src/schema.js';
 import { buildLedger, smsOrders, estimateCharge } from '../../../workers/supplier-sync/src/money.js';
 import { loadMoneyEvents } from '../../lib/moneyMail.js';
 
 export async function onRequestGet({ request, env }) {
-  const denied = await requireAdminOrToken(request, env);
+  const denied = await requireAdmin(request, env);
   if (denied) return denied;
   await ensureSyncSchema(env.DB);
   const events = await loadMoneyEvents(env.DB);
