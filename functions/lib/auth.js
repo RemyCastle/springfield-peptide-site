@@ -173,10 +173,11 @@ async function verifyServiceToken(request, env) {
 // Least-privilege: only what the Remy Admin hub needs, all PII-light reads. Deliberately NOT
 // here: /orders (list — customer rows), /orders/<n> (detail PII), /money (full ledger + emails),
 // /supplier-queue (server-side per-order shipping detail), /receipts (full rows — email subjects,
-// amounts, order-match suggestions). The hub uses the PII-light SUMMARY endpoints instead:
-// place-queue-summary (counts + order#/status/days) and receipts-summary (count + integer ids).
+// amounts, order-match suggestions), /insights (full — reorder_due carries customer names+emails).
+// The hub uses the PII-light SUMMARY endpoints instead: insights-summary (aggregate sections, no
+// reorder_due), place-queue-summary (counts + order#/status/days), receipts-summary (count + ids).
 const SERVICE_TOKEN_GET_ALLOWLIST = Object.freeze([
-  '/api/admin/insights',
+  '/api/admin/insights-summary', // PII-light: aggregate sections only (no reorder_due)
   '/api/admin/wallet',
   '/api/admin/health',
   '/api/admin/receipts-summary', // PII-light: pending count + integer ids only

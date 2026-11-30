@@ -14,6 +14,7 @@ import {
 import { onRequestGet as handoffGet } from '../functions/api/admin/handoff.js';
 import { summarizePlaceQueue } from '../functions/api/admin/place-queue-summary.js';
 import { summarizeReceipts } from '../functions/api/admin/receipts-summary.js';
+import { summarizeInsights } from '../functions/api/admin/insights-summary.js';
 
 const TOKEN = 'remy-admin-test-token-123';
 const HANDOFF_SECRET = 'handoff-test-secret-abc';
@@ -72,7 +73,8 @@ async function main() {
   ok((await verifyServiceToken(req('GET', '/api/admin/insights', { token: TOKEN }), {})) === false, 'unset hash = feature off');
 
   // --- Allow-list gate (no cookie; env has no ADMIN_SESSION_SECRET so verifySession is false) ---
-  ok((await requireAdminOrToken(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv)) === null, 'listed GET + token -> allowed');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/insights-summary', { token: TOKEN }), tokEnv)) === null, 'insights-summary GET + token -> allowed');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv))?.status === 401, 'insights FULL + token -> 401 (removed: reorder_due has customer name+email)');
   ok((await requireAdminOrToken(req('GET', '/api/admin/wallet', { token: TOKEN }), tokEnv)) === null, 'wallet GET + token -> allowed');
   ok((await requireAdminOrToken(req('GET', '/api/admin/place-queue-summary', { token: TOKEN }), tokEnv)) === null, 'place-queue-summary GET + token -> allowed');
   ok((await requireAdminOrToken(req('GET', '/api/admin/receipts-summary', { token: TOKEN }), tokEnv)) === null, 'receipts-summary GET + token -> allowed');
@@ -85,7 +87,7 @@ async function main() {
   ok((await requireAdminOrToken(req('GET', '/api/admin/supplier-queue', { token: TOKEN }), tokEnv))?.status === 401, 'supplier-queue + token -> 401 (pulled: server-side per-order PII)');
   ok((await requireAdminOrToken(req('GET', '/api/admin/money', { token: TOKEN }), tokEnv))?.status === 401, 'money GET + token -> 401 (removed: full ledger PII)');
   ok((await requireAdminOrToken(req('GET', '/api/admin/orders', { token: TOKEN }), tokEnv))?.status === 401, 'orders LIST + token -> 401 (removed: customer rows)');
-  ok((await requireAdminOrToken(req('GET', '/api/admin/insights', { token: 'wrong' }), tokEnv))?.status === 401, 'listed GET + wrong token -> 401');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/insights-summary', { token: 'wrong' }), tokEnv))?.status === 401, 'listed GET + wrong token -> 401');
   ok((await requireAdmin(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv))?.status === 401, 'requireAdmin stays cookie-only (token -> 401)');
 
   // --- Hand-off token verification ---
@@ -170,7 +172,33 @@ async function main() {
     ok(summarizeReceipts({ ok: true }).count === 0 && summarizeReceipts(null).ids.length === 0, 'missing/empty receipts payload -> count 0, no ids');
   }
 
-  console.log(`ok: ${pass} assertions — token allow-list (least privilege) + signed hand-off + PII-light place-queue & receipts summaries; writes & full rows cookie-only; off when secrets unset`);
+  // --- insights-summary: aggregates only, reorder_due (customer name+email) stripped ---
+  {
+    const fullInsights = {
+      ok: true,
+      generated_at: '2026-11-29T00:00:00.000Z',
+      funnel: { created: 10, paid: 7 },
+      held: { held: 1, held_cents: 500, to_check: 2 },
+      unshipped: { total: 3, d4plus: 1 },
+      delivery: { shipped: 5, no_tracking: 1 },
+      alt_pay_requests: 4,
+      reorder: { buyers: 20, repeat_buyers: 6, due: 3 },
+      reorder_due: [
+        { email: 'jane@example.com', name: 'Jane Doe', paid_orders: 2, last_paid: '2026-10-01' },
+        { email: 'bob@example.com', name: 'Bob Smith', paid_orders: 1, last_paid: '2026-09-15' },
+      ],
+      velocity: [{ product: 'RETA 10MG', units: 12, orders: 9 }],
+    };
+    const s = summarizeInsights(fullInsights);
+    ok(!('reorder_due' in s), 'insights summary DROPS reorder_due');
+    ok(s.unshipped?.d4plus === 1 && s.held?.held_cents === 500 && s.delivery?.no_tracking === 1 && s.alt_pay_requests === 4, 'insights summary keeps the aggregate fields the hub reads');
+    ok(s.reorder?.due === 3, 'insights summary keeps reorder COUNTS (no names)');
+    const str = JSON.stringify(s);
+    ok(!str.includes('@') && !/jane|doe|bob|smith/i.test(str), 'no customer names/emails in insights summary JSON');
+    ok(summarizeInsights({ ok: true, secret_pii: 'x', reorder_due: [{ email: 'z@z.z' }] }).secret_pii === undefined, 'whitelist drops any unlisted (future) section');
+  }
+
+  console.log(`ok: ${pass} assertions — token allow-list (least privilege) + signed hand-off + PII-light insights/place-queue/receipts summaries; writes & full PII rows cookie-only; off when secrets unset`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
