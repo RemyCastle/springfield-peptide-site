@@ -8,10 +8,14 @@ import {
   requireAdminOrToken,
   requireAdmin,
   verifyHandoffToken,
+  verifySession,
+  buildSessionValue,
   signHandoff,
   sha256Hex,
+  PROXY_SESSION_MAX_AGE_SEC,
 } from '../functions/lib/auth.js';
 import { onRequestGet as handoffGet } from '../functions/api/admin/handoff.js';
+import { onRequestPost as handoffSessionPost } from '../functions/api/admin/handoff-session.js';
 import { summarizePlaceQueue } from '../functions/api/admin/place-queue-summary.js';
 import { summarizeReceipts } from '../functions/api/admin/receipts-summary.js';
 import { summarizeInsights } from '../functions/api/admin/insights-summary.js';
@@ -165,6 +169,58 @@ async function main() {
     ok(res.status === 302 && res.headers.get('Location') === '/admin', 'route: bad tab -> plain /admin (no fragment, sign-in still ok)');
   }
 
+  // --- /handoff rejects a server-proxy token (domain separation) ---
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'h-proxy', iat: now(), purpose: 'proxy' });
+    const res = await handoffGet({ request: req('GET', '/api/admin/handoff?t=' + encodeURIComponent(t)), env });
+    ok(res.status === 401, 'browser /handoff + proxy token -> 401 (wrong_purpose)');
+  }
+
+  // --- POST /handoff-session: server-side proxy cookie (purpose:"proxy" required) ---
+  const postReq = (path, bodyObj) =>
+    new Request('https://springfieldpbc.com' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bodyObj) });
+  const cookieReq = (value) => new Request('https://springfieldpbc.com/api/admin/orders', { headers: { Cookie: 'spbc_admin=' + value } });
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'ps-ok', iat: now(), purpose: 'proxy' });
+    const res = await handoffSessionPost({ request: postReq('/api/admin/handoff-session', { t }), env });
+    ok(res.status === 200, 'proxy token -> 200');
+    ok(setCookie(res) === '', 'handoff-session sets NO cookie (returns JSON)');
+    const bodyJson = await res.json();
+    ok(typeof bodyJson.cookie === 'string' && bodyJson.cookie.includes('.'), 'returns a cookie VALUE in JSON');
+    ok(bodyJson.exp > now() && bodyJson.exp <= now() + PROXY_SESSION_MAX_AGE_SEC + 2, 'exp is <= 12h out');
+    // The returned value is a real, verifiable spbc_admin session.
+    ok((await verifySession(cookieReq(bodyJson.cookie), { ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() })) === true, 'returned proxy cookie verifies as a session');
+    // ...and sign-out-everywhere after it was minted kills it (epoch > its iat).
+    ok((await verifySession(cookieReq(bodyJson.cookie), { ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB({ epoch: now() + 100 }) })) === false, 'sign-out-everywhere kills the proxy cookie');
+  }
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'ps-browser', iat: now() }); // no purpose
+    const res = await handoffSessionPost({ request: postReq('/api/admin/handoff-session', { t }), env });
+    ok(res.status === 401, 'browser token (no purpose) at /handoff-session -> 401');
+  }
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'ps-replay', iat: now(), purpose: 'proxy' });
+    ok((await handoffSessionPost({ request: postReq('/api/admin/handoff-session', { t }), env })).status === 200, 'first proxy use -> 200');
+    ok((await handoffSessionPost({ request: postReq('/api/admin/handoff-session', { t }), env })).status === 401, 'replayed proxy token -> 401');
+  }
+  {
+    const env = { ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() }; // no handoff secret
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'ps-off', iat: now(), purpose: 'proxy' });
+    ok((await handoffSessionPost({ request: postReq('/api/admin/handoff-session', { t }), env })).status === 401, 'handoff-session off (no secret) -> 401');
+  }
+  // verifySession: legacy 7-day cookie still verifies; an expired short session is rejected.
+  {
+    const env = { ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const legacy = (await buildSessionValue(env, {})).value; // default 7d, 2-part payload
+    ok((await verifySession(cookieReq(legacy), env)) === true, 'legacy 7-day cookie still verifies');
+    const expired = (await buildSessionValue(env, { maxAgeSec: -1 })).value; // exp in the past
+    ok((await verifySession(cookieReq(expired), env)) === false, 'expired short session -> false');
+  }
+
   // --- place-queue-summary: shape + NO PII (the summary is built from PII-laden input) ---
   {
     const nowMs = Date.now();
@@ -235,7 +291,7 @@ async function main() {
     ok(summarizeInsights({ ok: true, secret_pii: 'x', reorder_due: [{ email: 'z@z.z' }] }).secret_pii === undefined, 'whitelist drops any unlisted (future) section');
   }
 
-  console.log(`ok: ${pass} assertions — token allow-list (least privilege) + signed hand-off (incl. re-validated deep-link targets) + PII-light insights/place-queue/receipts summaries; writes & full PII rows cookie-only; off when secrets unset`);
+  console.log(`ok: ${pass} assertions — token allow-list (least privilege) + signed hand-off (browser + proxy; re-validated deep-link targets; purpose-separated) + short-lived proxy session + PII-light insights/place-queue/receipts summaries; writes & full PII rows cookie-only; off when secrets unset`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

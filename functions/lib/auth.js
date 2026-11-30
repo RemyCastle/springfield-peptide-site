@@ -77,14 +77,29 @@ function sessionSecret(env) {
     .trim();
 }
 
-async function createSessionCookie(env) {
-  const exp = Math.floor(Date.now() / 1000) + MAX_AGE_SEC;
-  const payload = `admin:${exp}`;
+// A shorter-lived admin session for the Remy Admin server-side proxy (handoff-session). <= 12h.
+const PROXY_SESSION_MAX_AGE_SEC = 12 * 60 * 60;
+
+/**
+ * Build the signed session value `b64url(payload).sig`, plus its exp. For the default 7-day cookie
+ * the payload stays `admin:<exp>` (unchanged). For a shorter-lived session (the Remy Admin proxy)
+ * the payload is `admin:<exp>:<iat>` so verifySession can honour the true expiry AND the
+ * sign-out-everywhere epoch (which otherwise reconstructs the issue time as exp - MAX_AGE_SEC).
+ */
+async function buildSessionValue(env, { maxAgeSec = MAX_AGE_SEC } = {}) {
+  const iat = Math.floor(Date.now() / 1000);
+  const exp = iat + maxAgeSec;
+  const payload = maxAgeSec === MAX_AGE_SEC ? `admin:${exp}` : `admin:${exp}:${iat}`;
   const sig = await hmacSign(sessionSecret(env), payload);
   const value = `${b64urlEncode(new TextEncoder().encode(payload))}.${sig}`;
+  return { value, exp, iat };
+}
+
+async function createSessionCookie(env, { maxAgeSec = MAX_AGE_SEC } = {}) {
+  const { value } = await buildSessionValue(env, { maxAgeSec });
   // Path=/; Secure; SameSite=Lax so cookie is sent on top-level navigations
   // and same-site fetches. Avoid encoding the value (breaks some clients).
-  return `${COOKIE_NAME}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${MAX_AGE_SEC}`;
+  return `${COOKIE_NAME}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSec}`;
 }
 
 function clearSessionCookie() {
@@ -106,12 +121,14 @@ async function verifySession(request, env) {
   }
   const ok = await hmacVerify(secret, payload, sig);
   if (!ok) return false;
-  const [role, expStr] = payload.split(':');
-  if (role !== 'admin') return false;
-  const exp = parseInt(expStr, 10);
+  const parts = payload.split(':');
+  if (parts[0] !== 'admin') return false;
+  const exp = parseInt(parts[1], 10);
   if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
-  // "Sign out everywhere" / password change: cookies issued before then stop working.
-  if (exp - MAX_AGE_SEC < (await sessionEpoch(env))) return false;
+  // Issue time: explicit for short-lived sessions (`admin:<exp>:<iat>`), else reconstructed from the
+  // fixed 7-day cookie. "Sign out everywhere" / password change: cookies issued before then stop.
+  const iat = parts.length >= 3 ? parseInt(parts[2], 10) : exp - MAX_AGE_SEC;
+  if (!Number.isFinite(iat) || iat < (await sessionEpoch(env))) return false;
   return true;
 }
 
@@ -224,7 +241,7 @@ async function signHandoff(secret, payloadObj) {
 /**
  * Verify a hand-off token's signature, freshness and the sign-out-everywhere epoch. Does NOT
  * consume the single-use nonce — the route does that with a D1 side effect. Returns
- * { ok:true, payload:{n,iat} } or { ok:false, reason }.
+ * { ok:true, payload:{n,iat,to,order,purpose} } or { ok:false, reason }.
  */
 async function verifyHandoffToken(t, env, opts = {}) {
   const secret = String((env && env.REMY_ADMIN_HANDOFF_SECRET) || '').trim();
@@ -250,7 +267,10 @@ async function verifyHandoffToken(t, env, opts = {}) {
   // the sign-in still succeeds and simply lands on /admin. order only with to:"orders".
   const to = HANDOFF_TABS.includes(payload.to) ? payload.to : null;
   const order = to === 'orders' && HANDOFF_ORDER_RE.test(String(payload.order || '')) ? String(payload.order) : null;
-  return { ok: true, payload: { n: nonce, iat, to, order } };
+  // Domain separation: routes decide which purpose they accept (browser /handoff refuses "proxy";
+  // /handoff-session requires "proxy"). Exposed here, enforced there.
+  const purpose = typeof payload.purpose === 'string' ? payload.purpose : null;
+  return { ok: true, payload: { n: nonce, iat, to, order, purpose } };
 }
 
 function formatMoney(n) {
@@ -291,6 +311,7 @@ function productToAdmin(row) {
 export {
   json,
   createSessionCookie,
+  buildSessionValue,
   clearSessionCookie,
   revokeAllSessions,
   verifySession,
@@ -303,6 +324,7 @@ export {
   isServiceTokenAllowedPath,
   SERVICE_TOKEN_GET_ALLOWLIST,
   HANDOFF_MAX_AGE_SEC,
+  PROXY_SESSION_MAX_AGE_SEC,
   timingSafeEqualStr,
   productToPublic,
   productToAdmin,

@@ -10,6 +10,7 @@
  * are rate-limited per IP through the same throttle as login.
  */
 import { createSessionCookie, verifyHandoffToken } from '../../lib/auth.js';
+import { claimNonce } from '../../lib/handoffNonce.js';
 import { loginLocked, noteLoginResult } from '../../lib/loginThrottle.js';
 
 function ipOf(request) {
@@ -26,28 +27,6 @@ function log(obj) {
   }
 }
 
-async function ensureNonceTable(db) {
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS remy_admin_handoff_nonces (
-         nonce TEXT PRIMARY KEY,
-         created_at TEXT NOT NULL DEFAULT (datetime('now'))
-       )`
-    )
-    .run();
-}
-
-/** Claim the nonce: true on first use, false on replay. Throws on DB trouble (caller fails closed). */
-async function claimNonce(db, nonce) {
-  await ensureNonceTable(db);
-  await db.prepare("DELETE FROM remy_admin_handoff_nonces WHERE created_at < datetime('now', '-10 minutes')").run();
-  const r = await db
-    .prepare('INSERT INTO remy_admin_handoff_nonces (nonce) VALUES (?) ON CONFLICT(nonce) DO NOTHING')
-    .bind(nonce)
-    .run();
-  return Number(r && r.meta && r.meta.changes) === 1;
-}
-
 async function handle({ request, env }) {
   const ip = ipOf(request);
   const t = (() => {
@@ -61,6 +40,11 @@ async function handle({ request, env }) {
   const v = await verifyHandoffToken(t, env);
   if (!v.ok) {
     log({ msg: 'handoff.refused', reason: v.reason, ip });
+    return new Response('Unauthorized', { status: 401 });
+  }
+  // Browser hand-off must NOT accept a server-proxy token (domain separation with /handoff-session).
+  if (v.payload.purpose === 'proxy') {
+    log({ msg: 'handoff.refused', reason: 'wrong_purpose', ip });
     return new Response('Unauthorized', { status: 401 });
   }
 
