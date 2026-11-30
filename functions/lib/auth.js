@@ -172,13 +172,14 @@ async function verifyServiceToken(request, env) {
 /** The ONLY routes the read-only service token may reach — exact GET paths, enforced here. */
 // Least-privilege: only what the Remy Admin hub needs, all PII-light reads. Deliberately NOT
 // here: /orders (list — customer rows), /orders/<n> (detail PII), /money (full ledger + emails),
-// /supplier-queue (server-side fetches per-order shipping detail). The hub uses the place-queue
-// SUMMARY (counts + order#/status/days, no PII) instead of the raw queue.
+// /supplier-queue (server-side per-order shipping detail), /receipts (full rows — email subjects,
+// amounts, order-match suggestions). The hub uses the PII-light SUMMARY endpoints instead:
+// place-queue-summary (counts + order#/status/days) and receipts-summary (count + integer ids).
 const SERVICE_TOKEN_GET_ALLOWLIST = Object.freeze([
   '/api/admin/insights',
   '/api/admin/wallet',
   '/api/admin/health',
-  '/api/admin/receipts', // Check-payments list (hub reads only the count)
+  '/api/admin/receipts-summary', // PII-light: pending count + integer ids only
   '/api/admin/place-queue-summary', // PII-light to-place queue
 ]);
 

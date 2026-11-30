@@ -13,6 +13,7 @@ import {
 } from '../functions/lib/auth.js';
 import { onRequestGet as handoffGet } from '../functions/api/admin/handoff.js';
 import { summarizePlaceQueue } from '../functions/api/admin/place-queue-summary.js';
+import { summarizeReceipts } from '../functions/api/admin/receipts-summary.js';
 
 const TOKEN = 'remy-admin-test-token-123';
 const HANDOFF_SECRET = 'handoff-test-secret-abc';
@@ -74,6 +75,8 @@ async function main() {
   ok((await requireAdminOrToken(req('GET', '/api/admin/insights', { token: TOKEN }), tokEnv)) === null, 'listed GET + token -> allowed');
   ok((await requireAdminOrToken(req('GET', '/api/admin/wallet', { token: TOKEN }), tokEnv)) === null, 'wallet GET + token -> allowed');
   ok((await requireAdminOrToken(req('GET', '/api/admin/place-queue-summary', { token: TOKEN }), tokEnv)) === null, 'place-queue-summary GET + token -> allowed');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/receipts-summary', { token: TOKEN }), tokEnv)) === null, 'receipts-summary GET + token -> allowed');
+  ok((await requireAdminOrToken(req('GET', '/api/admin/receipts', { token: TOKEN }), tokEnv))?.status === 401, 'receipts FULL rows + token -> 401 (removed: subjects/amounts PII; use receipts-summary)');
   ok((await requireAdminOrToken(req('GET', '/api/admin/orders/ABC123', { token: TOKEN }), tokEnv))?.status === 401, 'order DETAIL + token -> 401 (not listed)');
   ok((await requireAdminOrToken(req('POST', '/api/admin/money', { token: TOKEN }), tokEnv))?.status === 401, 'POST + token -> 401 (writes cookie-only)');
   ok((await requireAdminOrToken(req('POST', '/api/admin/orders', { token: TOKEN }), tokEnv))?.status === 401, 'POST to orders (write) + token -> 401');
@@ -145,7 +148,29 @@ async function main() {
     ok(walk(s), 'no PII-shaped keys anywhere in summary');
   }
 
-  console.log(`ok: ${pass} assertions — token allow-list (least privilege) + signed hand-off + PII-light place-queue summary; writes cookie-only; off when secrets unset`);
+  // --- receipts-summary: count + integer ids ONLY (the worker payload is PII-laden) ---
+  {
+    const workerData = {
+      ok: true,
+      status: 'pending',
+      count: 2,
+      hidden_count: 3,
+      receipts: [
+        { id: 11, subject: 'Payment from Jane Doe', amount_cents: 28000, source: 'gmail', supplied_code: 'WC2WK9', options: [{ order_number: 'ABC123', customer_email: 'jane@example.com' }] },
+        { id: 12, subject: 'Cash App $120', amount_cents: 12000, source: 'cashapp', supplied_code: 'DOC24' },
+      ],
+    };
+    const s = summarizeReceipts(workerData);
+    ok(Object.keys(s).sort().join(',') === 'count,ids,ok', 'receipts summary has ONLY ok/count/ids');
+    ok(s.ok === true && s.count === 2, 'receipts summary count passes through');
+    ok(Array.isArray(s.ids) && s.ids.join(',') === '11,12', 'receipts summary ids are the integer row ids');
+    ok(s.ids.every((n) => Number.isInteger(n)), 'receipts summary ids are all integers');
+    const str = JSON.stringify(s);
+    ok(!str.includes('@') && !/jane|doe|payment|cash|gmail|cashapp|WC2WK9|DOC24|280|120/i.test(str), 'no subjects/amounts/codes/emails in receipts summary JSON');
+    ok(summarizeReceipts({ ok: true }).count === 0 && summarizeReceipts(null).ids.length === 0, 'missing/empty receipts payload -> count 0, no ids');
+  }
+
+  console.log(`ok: ${pass} assertions — token allow-list (least privilege) + signed hand-off + PII-light place-queue & receipts summaries; writes & full rows cookie-only; off when secrets unset`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

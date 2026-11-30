@@ -4,11 +4,13 @@
  * GET  /api/admin/receipts
  * POST /api/admin/receipts { action: 'confirm', id, order_number } | { action: 'dismiss', id }
  */
-import { json, requireAdmin, requireAdminOrToken } from '../../lib/auth.js';
+import { json, requireAdmin } from '../../lib/auth.js';
 import { proxyOrdersAdmin } from '../../lib/ordersProxy.js';
 
+// Full receipt rows (email subjects, amounts, order-match suggestions) are cookie-only. The Remy
+// Admin token reads /api/admin/receipts-summary (count + ids, no PII) instead.
 export async function onRequestGet({ request, env }) {
-  const denied = await requireAdminOrToken(request, env);
+  const denied = await requireAdmin(request, env);
   if (denied) return denied;
   const r = await proxyOrdersAdmin(env, '/admin/receipts?status=pending');
   return json(r.ok ? r.data : { error: 'unavailable', message: 'Could not load payments to check.' }, r.ok ? 200 : 502);
