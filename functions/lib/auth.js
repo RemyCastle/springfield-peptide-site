@@ -206,6 +206,14 @@ async function requireAdminOrToken(request, env) {
 const HANDOFF_MAX_AGE_SEC = 60;
 const HANDOFF_FUTURE_SKEW_SEC = 5;
 
+// A hand-off may name where to land (optional). Re-validated HERE so the redirect never trusts the
+// hub: an unknown tab becomes null (plain /admin, sign-in still succeeds), and an order only rides
+// along with to:"orders". These are the exact admin.html tab ids.
+const HANDOFF_TABS = Object.freeze([
+  'orders', 'place', 'products', 'sync', 'money', 'report', 'checkpay', 'codes', 'tools', 'email', 'insights',
+]);
+const HANDOFF_ORDER_RE = /^[A-Z0-9]{6,20}$/;
+
 /** Build a hand-off token: b64url(JSON{n,iat}) + "." + b64url(HMAC-SHA256(secret, that b64url)). */
 async function signHandoff(secret, payloadObj) {
   const payloadB64 = b64urlEncode(new TextEncoder().encode(JSON.stringify(payloadObj)));
@@ -238,7 +246,11 @@ async function verifyHandoffToken(t, env, opts = {}) {
   if (now - iat > HANDOFF_MAX_AGE_SEC) return { ok: false, reason: 'expired' };
   if (iat - now > HANDOFF_FUTURE_SKEW_SEC) return { ok: false, reason: 'future' };
   if (iat < (await sessionEpoch(env))) return { ok: false, reason: 'pre_epoch' };
-  return { ok: true, payload: { n: nonce, iat } };
+  // Optional deep-link target, re-validated here (never trust the hub). An unknown tab -> null, so
+  // the sign-in still succeeds and simply lands on /admin. order only with to:"orders".
+  const to = HANDOFF_TABS.includes(payload.to) ? payload.to : null;
+  const order = to === 'orders' && HANDOFF_ORDER_RE.test(String(payload.order || '')) ? String(payload.order) : null;
+  return { ok: true, payload: { n: nonce, iat, to, order } };
 }
 
 function formatMoney(n) {

@@ -84,8 +84,11 @@ async function handle({ request, env }) {
   }
 
   const cookie = await createSessionCookie(env);
-  log({ msg: 'handoff.ok', ip });
-  return new Response(null, { status: 302, headers: { Location: '/admin', 'Set-Cookie': cookie } });
+  // Deep link into a specific SPBC tab/order. to + order are allow-listed in verifyHandoffToken, so
+  // this is always a same-origin fragment on /admin — never an open redirect.
+  const dest = '/admin' + (v.payload.to ? '#' + v.payload.to + (v.payload.order ? '/' + v.payload.order : '') : '');
+  log({ msg: 'handoff.ok', ip, to: v.payload.to || null });
+  return new Response(null, { status: 302, headers: { Location: dest, 'Set-Cookie': cookie } });
 }
 
 export async function onRequestGet(ctx) {

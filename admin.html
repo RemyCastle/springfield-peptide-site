@@ -1008,7 +1008,18 @@
 
     const TAB_KEY = 'spbcAdminTab';
     const TABS = ['orders', 'place', 'products', 'sync', 'money', 'report', 'checkpay', 'codes', 'tools', 'email', 'insights'];
-    let activeTab = (() => { try { const t = (location.hash || '').slice(1) || localStorage.getItem(TAB_KEY); return TABS.includes(t) ? t : 'orders'; } catch (_) { return 'orders'; } })();
+    // Deep link from the Remy Admin hand-off: '#<tab>' opens that tab; '#orders/<ORDER>' also opens
+    // that order (consumed once by openDeepLinkOrder after the first switchTab).
+    let deepLinkOrder = null;
+    let activeTab = (() => {
+      try {
+        const [hTab, hOrder] = (location.hash || '').slice(1).split('/');
+        const t = hTab || localStorage.getItem(TAB_KEY);
+        if (!TABS.includes(t)) return 'orders';
+        if (t === 'orders' && /^[A-Z0-9]{6,20}$/.test(hOrder || '')) deepLinkOrder = hOrder;
+        return t;
+      } catch (_) { return 'orders'; }
+    })();
     let ordersPage = 1;
     const ordersLimit = 25;
     let selectedOrder = null;
@@ -1083,6 +1094,15 @@
     const TAB_TTL_MS = 120000;
     const tabFresh = (tab) => tabLoadedAt[tab] && Date.now() - tabLoadedAt[tab] < TAB_TTL_MS;
     function markTabLoaded(tab) { tabLoadedAt[tab] = Date.now(); }
+
+    // Open a hand-off deep-linked order once, right after the initial tab switch. Cleared so a
+    // reload (the hash is now just '#orders') won't reopen it.
+    async function openDeepLinkOrder() {
+      if (!deepLinkOrder || activeTab !== 'orders') return;
+      const o = deepLinkOrder;
+      deepLinkOrder = null;
+      try { await showOrderDetail(o); } catch (_) {}
+    }
 
     async function switchTab(tab) {
       if (!TABS.includes(tab)) tab = 'orders';
@@ -2830,6 +2850,7 @@
           }
           showApp();
           await switchTab(activeTab);
+          await openDeepLinkOrder();
           return;
         }
       } catch (_) {}
@@ -2869,6 +2890,7 @@
         if (who) who.textContent = (data.user?.username || 'Remy') + ' · master';
         showApp();
         await switchTab(activeTab);
+        await openDeepLinkOrder();
       } else {
         showLogin();
       }
@@ -3778,6 +3800,7 @@
       }
       showApp();
       await switchTab(activeTab);
+      await openDeepLinkOrder();
     });
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {

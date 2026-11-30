@@ -105,6 +105,23 @@ async function main() {
     ok((await verifyHandoffToken(await signHandoff(HANDOFF_SECRET, { n: 'pe', iat: now() - 5 }), env)).reason === 'pre_epoch', 'issued before sign-out-everywhere -> pre_epoch');
   }
 
+  // --- Hand-off deep-link target (re-validated server-side; the hub is not trusted) ---
+  {
+    const mk = (extra) => signHandoff(HANDOFF_SECRET, { n: 'dl', iat: now(), ...extra });
+    const a = await verifyHandoffToken(await mk({ to: 'checkpay' }), hoEnv);
+    ok(a.ok && a.payload.to === 'checkpay' && a.payload.order === null, 'valid tab -> to set, order null');
+    const b = await verifyHandoffToken(await mk({ to: 'evil' }), hoEnv);
+    ok(b.ok && b.payload.to === null && b.payload.order === null, 'unknown tab -> to null (sign-in still OK, lands /admin)');
+    const c = await verifyHandoffToken(await mk({ to: 'orders', order: 'WC2WK9LSJH' }), hoEnv);
+    ok(c.ok && c.payload.to === 'orders' && c.payload.order === 'WC2WK9LSJH', 'orders + valid order -> both set');
+    const d = await verifyHandoffToken(await mk({ to: 'orders', order: 'bad order!' }), hoEnv);
+    ok(d.ok && d.payload.to === 'orders' && d.payload.order === null, 'orders + bad order -> order dropped');
+    const e = await verifyHandoffToken(await mk({ order: 'WC2WK9LSJH' }), hoEnv);
+    ok(e.ok && e.payload.to === null && e.payload.order === null, 'order without to:orders -> ignored');
+    const f = await verifyHandoffToken(await mk({ to: 'insights' }), hoEnv);
+    ok(f.ok && f.payload.to === 'insights', 'another valid tab -> set');
+  }
+
   // --- Hand-off route (full flow) ---
   {
     const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
@@ -126,6 +143,26 @@ async function main() {
     const t = await signHandoff(HANDOFF_SECRET, { n: 'x', iat: now() });
     const res = await handoffGet({ request: req('GET', '/api/admin/handoff?t=' + encodeURIComponent(t)), env });
     ok(res.status === 401, 'hand-off off (no secret) -> 401');
+  }
+
+  // --- Hand-off ROUTE deep-link: Location carries the allow-listed same-origin fragment ---
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'r-ord', iat: now(), to: 'orders', order: 'WC2WK9LSJH' });
+    const res = await handoffGet({ request: req('GET', '/api/admin/handoff?t=' + encodeURIComponent(t)), env });
+    ok(res.status === 302 && res.headers.get('Location') === '/admin#orders/WC2WK9LSJH', 'route: orders+order -> /admin#orders/<ORDER>');
+  }
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'r-tab', iat: now(), to: 'checkpay' });
+    const res = await handoffGet({ request: req('GET', '/api/admin/handoff?t=' + encodeURIComponent(t)), env });
+    ok(res.status === 302 && res.headers.get('Location') === '/admin#checkpay', 'route: tab -> /admin#<tab>');
+  }
+  {
+    const env = { REMY_ADMIN_HANDOFF_SECRET: HANDOFF_SECRET, ADMIN_SESSION_SECRET: SESSION_SECRET, DB: mockDB() };
+    const t = await signHandoff(HANDOFF_SECRET, { n: 'r-evil', iat: now(), to: 'evil', order: 'WC2WK9LSJH' });
+    const res = await handoffGet({ request: req('GET', '/api/admin/handoff?t=' + encodeURIComponent(t)), env });
+    ok(res.status === 302 && res.headers.get('Location') === '/admin', 'route: bad tab -> plain /admin (no fragment, sign-in still ok)');
   }
 
   // --- place-queue-summary: shape + NO PII (the summary is built from PII-laden input) ---
@@ -198,7 +235,7 @@ async function main() {
     ok(summarizeInsights({ ok: true, secret_pii: 'x', reorder_due: [{ email: 'z@z.z' }] }).secret_pii === undefined, 'whitelist drops any unlisted (future) section');
   }
 
-  console.log(`ok: ${pass} assertions — token allow-list (least privilege) + signed hand-off + PII-light insights/place-queue/receipts summaries; writes & full PII rows cookie-only; off when secrets unset`);
+  console.log(`ok: ${pass} assertions — token allow-list (least privilege) + signed hand-off (incl. re-validated deep-link targets) + PII-light insights/place-queue/receipts summaries; writes & full PII rows cookie-only; off when secrets unset`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
