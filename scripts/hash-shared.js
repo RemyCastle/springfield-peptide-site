@@ -48,6 +48,32 @@ for (const [srcName, base] of pairs) {
   console.log(`${srcName} -> ${destName}`);
 }
 
+// Content-hash the brand logos so a changed image gets a new URL (cache-safe swaps).
+// Referenced via {{mark_webp}} / {{wordmark_webp}} tokens in the partials; build-pages
+// resolves the hashed name, so no HTML rewrite is needed here.
+const brandDir = path.join(root, 'assets', 'brand');
+for (const srcName of ['spbc-mark-h96.webp', 'spbc-wordmark-h120.webp']) {
+  const src = path.join(brandDir, srcName);
+  if (!fs.existsSync(src)) {
+    console.error('Missing', src);
+    process.exit(1);
+  }
+  const buf = fs.readFileSync(src);
+  const ext = path.extname(srcName);
+  const base = path.basename(srcName, ext);
+  const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 8);
+  const destName = `${base}.${hash}${ext}`;
+  fs.writeFileSync(path.join(brandDir, destName), buf);
+  const reOld = new RegExp(`^${base}\\.[a-f0-9]{8}\\${ext}$`);
+  for (const f of fs.readdirSync(brandDir)) {
+    if (reOld.test(f) && f !== destName) {
+      fs.unlinkSync(path.join(brandDir, f));
+      console.log('removed', f);
+    }
+  }
+  console.log(`${srcName} -> ${destName}`);
+}
+
 const htmlFiles = [
   'index.html',
   'calculator.html',

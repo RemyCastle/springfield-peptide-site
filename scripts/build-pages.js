@@ -52,9 +52,28 @@ function resolveHashed(base, ext) {
   return hits[0].f;
 }
 
+/** Load the hashed brand-logo basename from assets/brand (newest by mtime). */
+function resolveHashedBrand(base, ext) {
+  const dir = path.join(ROOT, 'assets', 'brand');
+  const re = new RegExp(`^${base}\\.([a-f0-9]{8})\\.${ext}$`);
+  const hits = fs
+    .readdirSync(dir)
+    .filter((f) => re.test(f))
+    .map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs }))
+    .sort((a, b) => b.t - a.t);
+  if (!hits.length) {
+    const plain = `${base}.${ext}`;
+    if (fs.existsSync(path.join(dir, plain))) return plain;
+    throw new Error(`No hashed brand asset for ${base}.${ext}`);
+  }
+  return hits[0].f;
+}
+
 function assetTokens() {
   return {
     tailwind_css: resolveHashed('tailwind', 'css'),
+    mark_webp: resolveHashedBrand('spbc-mark-h96', 'webp'),
+    wordmark_webp: resolveHashedBrand('spbc-wordmark-h120', 'webp'),
     site_header_css: resolveHashed('site-header', 'css'),
     site_atmosphere_css: resolveHashed('site-atmosphere', 'css'),
     spbc26_css: resolveHashed('spbc-2026', 'css'),
