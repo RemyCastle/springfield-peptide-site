@@ -197,8 +197,8 @@ body.atmosphere .mast__name span { font-size: 0.72rem; font-weight: 500; letter-
 @media (max-width: 860px) {
   .mast__inner { flex-wrap: wrap; row-gap: 0; min-height: 0; }
   .mast__brand { min-height: 56px; }
-  .mast__nav { order: 3; flex: 1 0 100%; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); gap: var(--space-lg);
-    overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--color-rule); }
+  .mast__nav { order: 3; flex: 1 0 100%; margin: 0 calc(var(--gutter) * -1); padding: 0.35rem var(--gutter); gap: var(--space-sm) var(--space-md);
+    flex-wrap: wrap; justify-content: center; border-top: 1px solid var(--color-rule); }
   .mast__nav::-webkit-scrollbar { display: none; }
   .mast__nav .nav-link { min-height: 44px; font-size: var(--text-sm); }
   .mast__cart { margin-left: auto; }
@@ -380,6 +380,10 @@ footer.site-footer, body.atmosphere footer.foot26 {
 .foot26__statement { font-size: var(--text-xl); line-height: 1.3; color: var(--color-ink); margin: 0 0 var(--space-md); font-weight: 700; }
 body.atmosphere .foot26 p { color: var(--color-ink-3); font-size: var(--text-sm); margin: 0 0 var(--space-xs); }
 .foot26 a.text-\[\#EAB308\] { color: var(--color-accent) !important; }
+/* Gold inline links: refined underline that clears descenders (no clipped p/g/@), lighter weight */
+body.spbc26 a.underline.text-\[\#EAB308\] { text-decoration-thickness: 1px; text-decoration-color: rgba(253, 220, 14, 0.5); text-decoration-skip-ink: auto; text-underline-offset: 0.2em; }
+body.spbc26 a.underline.text-\[\#EAB308\]:hover { text-decoration-color: currentColor; }
+.foot26 p a[href^="mailto:"] { overflow-wrap: anywhere; }
 .foot26__links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm) var(--space-lg); align-content: start; }
 .foot26__links a { color: var(--color-ink-2); text-decoration: none; font-size: var(--text-sm); white-space: nowrap; }
 .foot26__links a:hover { color: var(--color-accent); }
@@ -425,7 +429,7 @@ body.spbc26 .qty-btn { min-width: 34px !important; }
 body.spbc26 .order-shell .text-center, body.spbc26 .order-shell h2 { text-align: left !important; }
 @media (max-width: 430px) {
   .mast__nav .nav-long { display: none; }
-  .mast__nav { justify-content: space-between; gap: var(--space-sm) !important; }
+  .mast__nav { justify-content: center; gap: var(--space-xs) var(--space-sm) !important; }
   body.spbc26 .mast__nav .nav-link { font-size: 0.8rem; }
 }
 
@@ -663,7 +667,8 @@ body.atmosphere::before {
     radial-gradient(52rem 40rem at 6% 8%, rgba(126, 214, 160, 0.07), transparent 62%),
     linear-gradient(180deg, #164A30 0%, #113623 34%, #0E2E1D 100%);
 }
-body.atmosphere #mainContent, body.atmosphere > .skip-link { position: relative; z-index: 1; }
+body.atmosphere #mainContent { position: relative; z-index: 1; }
+/* .skip-link stays position:absolute (off-screen until :focus) — never in flow, or it leaves a strip above the header */
 
 /* ── Masthead: glass with a lit under-edge ───────────────────────────────── */
 .mast {
