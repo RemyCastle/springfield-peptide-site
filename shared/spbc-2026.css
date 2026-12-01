@@ -120,6 +120,7 @@ body.atmosphere {
 }
 body.atmosphere::before, #atmosphere-canvas, .page-hero-blobs, .page-hero-orb, .page-hero-video { display: none !important; }
 body.atmosphere, body.atmosphere p, body.atmosphere li, body.atmosphere label { font-family: var(--font-body); }
+/* .ducks-font: legacy class name — NOT a separate typeface; aliased to the display font (Saira). */
 .ducks-font, h1.ducks-font, h2.ducks-font, h3.ducks-font {
   font-family: var(--font-display) !important; font-style: normal !important; font-weight: 800;
   letter-spacing: -0.015em; text-transform: none; overflow-wrap: anywhere; min-width: 0;
@@ -135,7 +136,7 @@ body.atmosphere > .skip-link { position: absolute; background: var(--color-accen
 body.spbc26 .text-white, body.spbc26 .text-zinc-100, body.spbc26 .text-zinc-200 { color: var(--color-ink) !important; }
 body.spbc26 .text-zinc-300 { color: var(--color-ink-2) !important; }
 body.spbc26 .text-zinc-400, body.spbc26 .text-zinc-500, body.spbc26 .text-zinc-600, body.spbc26 .text-zinc-700 { color: var(--color-ink-3) !important; }
-body.spbc26 .text-\[\#EAB308\], body.spbc26 .text-\[\#FDD700\], body.spbc26 .text-\[\#EAB308\]\/80 { color: var(--color-accent-text) !important; }
+body.spbc26 [class*="text-[#EAB308]"], body.spbc26 [class*="text-[#FDD700]"] { color: var(--color-accent-text) !important; }
 body.spbc26 .text-emerald-300, body.spbc26 .text-emerald-400, body.spbc26 .text-emerald-300\/90 { color: var(--color-ok) !important; }
 body.spbc26 .text-red-300, body.spbc26 .text-red-400 { color: var(--color-danger) !important; }
 body.spbc26 .text-amber-200, body.spbc26 .text-amber-300, body.spbc26 .text-amber-400 { color: var(--color-warn) !important; }
@@ -144,7 +145,10 @@ body.spbc26 .bg-red-950, body.spbc26 .bg-red-950\/80 { background-color: var(--c
 body.spbc26 .bg-emerald-950, body.spbc26 .bg-emerald-950\/80 { background-color: rgba(127, 214, 160, 0.12) !important; }
 body.spbc26 [class*="border-zinc-"] { border-color: var(--color-rule-strong) !important; }
 body.spbc26 .bg-\[\#EAB308\], body.spbc26 .bg-\[\#FDD700\] { background-color: var(--color-accent) !important; color: var(--color-accent-ink) !important; }
-body.spbc26 .border-\[\#EAB308\], body.spbc26 .border-\[\#FDD700\]\/40, body.spbc26 .border-\[\#EAB308\]\/40 { border-color: var(--color-brand) !important; }
+body.spbc26 [class*="border-[#EAB308]"], body.spbc26 [class*="border-[#FDD700]"] { border-color: var(--color-brand) !important; }
+/* Form-control accent-color + focus rings → one gold (were raw amber on checkboxes/radios and JS-built badges/banners) */
+body.spbc26 [class*="accent-[#EAB308]"], body.spbc26 [class*="accent-[#FDD700]"] { accent-color: var(--color-accent) !important; }
+body.spbc26 [class*="ring-[#EAB308]"], body.spbc26 [class*="ring-[#FDD700]"] { --tw-ring-color: var(--color-accent) !important; }
 /* ...and back to light-on-dark inside the dark zones */
 :is(.mast, .page-hero.hero26, footer.foot26, .sticky-order-bar) :is(.text-white, .text-zinc-100, .text-zinc-200) { color: var(--color-ink) !important; }
 :is(.mast, .page-hero.hero26, footer.foot26, .sticky-order-bar) :is(.text-zinc-300, .text-zinc-400, .text-zinc-500) { color: var(--color-ink-3) !important; }
@@ -727,7 +731,7 @@ body.atmosphere #mainContent, body.atmosphere > .skip-link { position: relative;
 }
 .btn-primary:hover:not(:disabled) { transform: translateY(-2px) !important; box-shadow: 0 10px 28px -8px rgba(253, 220, 14, 0.7), var(--hairline-strong) !important; filter: brightness(1.04) !important; }
 .btn-primary:active:not(:disabled) { transform: translateY(0) !important; }
-.btn-primary:disabled { background: var(--color-paper-3) !important; box-shadow: none !important; }
+.btn-primary:disabled { background: var(--color-paper-3) !important; color: var(--color-ink-2) !important; border: 1px dashed var(--color-rule-strong) !important; box-shadow: none !important; cursor: not-allowed; }
 .btn-secondary { background: rgba(255, 255, 255, 0.02) !important; box-shadow: var(--hairline) !important; backdrop-filter: blur(4px); transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out) !important; }
 .btn-secondary:hover { transform: translateY(-2px) !important; }
 

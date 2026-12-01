@@ -146,8 +146,9 @@ module.exports = {
       colors: {
         spbc: {
           forest: '#0B120E',
-          gold: '#FDD700',
-          gold2: '#EAB308',
+          // One gold: both legacy aliases resolve to the CSS system token --color-accent (#FDDC0E).
+          gold: 'var(--color-accent)',
+          gold2: 'var(--color-accent)',
         },
       },
       fontFamily: {
