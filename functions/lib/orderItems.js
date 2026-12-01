@@ -1,13 +1,14 @@
 /**
  * Re-price storefront order lines from the D1 catalog.
  * Client qty/name/sku choose the line; client unit_price_cents is ignored.
- * Order minimum: 2 vials, or at least 1 kit (any mix). True kit_only products (HGH, no vial_price) cannot be
- * ordered as vials. Vial-only rows (RETA 66MG: kit_only + vial===pack, or
- * pack_price 0) are sold as singles and priced from vial_price.
+ * Order minimum: 1 vial, or at least 1 kit (any mix). Every vial is priced to clear the
+ * $25 show-me-source minimum on its own, so a single vial is a valid order (Remy, 2026-11-30).
+ * True kit_only products (HGH, no vial_price) cannot be ordered as vials. Vial-only rows
+ * (RETA 66MG: kit_only + vial===pack, or pack_price 0) are sold as singles and priced from vial_price.
  */
 
 /** An order needs this many single vials unless it has at least one kit. */
-export const MIN_ORDER_VIALS = 2;
+export const MIN_ORDER_VIALS = 1;
 
 /** Flat shipping per order (show-me-source dropship). */
 export const SHIPPING_CENTS = 1500;
@@ -154,7 +155,7 @@ export function normalizeOrderItems(items, catalog) {
       ok: false,
       status: 400,
       error: 'order_minimum',
-      message: `Minimum order is ${MIN_ORDER_VIALS} vials or 1 kit`,
+      message: 'Add at least one vial or kit to your order',
     };
   }
 

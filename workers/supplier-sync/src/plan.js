@@ -5,8 +5,11 @@
  * decide what to change. No I/O here, so it can be tested on saved samples.
  *
  * Rules (Remy, 2026-11-23):
- *   SPBC vial = supplier vial + $25, SPBC kit = supplier 10-vial kit + $200,
+ *   SPBC vial = (greater of the supplier vial and the $25 show-me-source order minimum) + $25,
+ *   SPBC kit = supplier 10-vial kit + $200,
  *   rounded to the nearest whole dollar (Remy, 2026-11-24; 50 cents rounds up).
+ *   The $25 cost floor (Remy, 2026-11-30) makes every single vial clear the supplier's
+ *   $25 minimum on its own, so the storefront no longer needs a 2-vial minimum.
  *   Supplier kit = bulk_price x 10 (pricing_mode "block10").
  *   kits_only supplier items are sold as kits only on SPBC.
  * Safety:
@@ -20,6 +23,9 @@ export const VIAL_MARKUP = 25;
 export const KIT_MARKUP = 200;
 export const KIT_SIZE = 10;
 export const HOLD_PCT = 0.2;
+// show-me-source won't take an order under $25, so a vial that costs less is priced as if
+// it cost $25. That way one vial alone meets the supplier minimum and still nets $25.
+export const SOURCE_MIN = 25;
 
 export function round2(n) {
   return Math.round(Number(n) * 100) / 100;
@@ -35,7 +41,7 @@ export function targetPrices(sp) {
   const single = Number(sp && sp.single_price);
   const bulk = Number(sp && sp.bulk_price);
   const kitsOnly = !!(sp && (sp.kits_only === true || sp.kits_only === 1));
-  const vial = !kitsOnly && Number.isFinite(single) && single > 0 ? wholeDollar(single + VIAL_MARKUP) : null;
+  const vial = !kitsOnly && Number.isFinite(single) && single > 0 ? wholeDollar(Math.max(single, SOURCE_MIN) + VIAL_MARKUP) : null;
   const kit = Number.isFinite(bulk) && bulk > 0 ? wholeDollar(bulk * KIT_SIZE + KIT_MARKUP) : null;
   return { vial, kit, kitOnly: kitsOnly };
 }

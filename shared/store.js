@@ -3,9 +3,10 @@ const CART_KEY = "spbc_cart_draft";
         const VIAL_OPTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]; // single vials: any qty 1–10
         const PACK_OPTS = [0, 1, 2, 3, 5];
         // No volume discounts on SPBC.
-        // Order minimum: MIN_ORDER_VIALS single vials, or at least one kit (any mix).
+        // Order minimum: MIN_ORDER_VIALS single vial(s), or at least one kit (any mix).
+        // Every vial is priced to clear the $25 supplier minimum alone, so one vial is a valid order.
         // Must match functions/lib/orderItems.js.
-        const MIN_ORDER_VIALS = 2;
+        const MIN_ORDER_VIALS = 1;
         // Shipping per order (show-me-source dropship). Server sets the real charge; these
         // defaults are replaced by /api/products (shop.shipping).
         let SHIP_RATES = { standard: 10, priority: 18 };
@@ -18,7 +19,7 @@ const CART_KEY = "spbc_cart_draft";
          * Public storefront sells single vials (when vial_price is set) and 10-packs / kits.
          * True kit_only products (e.g. HGH, no vial_price) stay kit-only — no vial stepper.
          * Vial-only rows (RETA 66MG: kit_only + vial_price === pack_price, or pack_price 0)
-         * show a Vial stepper, not a 10-pack. Minimum order: 2 vials or 1 kit.
+         * show a Vial stepper, not a 10-pack. Minimum order: 1 vial or 1 kit.
          */
         const PUBLIC_KITS_ONLY = false;
 
@@ -1346,7 +1347,7 @@ const CART_KEY = "spbc_cart_draft";
         }
 
         function discountProgressMeta(t) {
-            // No volume discounts. Progress tracks the 2-vial / 1-kit minimum.
+            // No volume discounts. Progress just tracks "has at least one vial or kit".
             if (PUBLIC_KITS_ONLY) {
                 if (t.kitCount > 0) {
                     return { pct: 100, hint: 'Ready to order' };
@@ -1354,14 +1355,10 @@ const CART_KEY = "spbc_cart_draft";
                 return { pct: 0, hint: 'Add a kit to start your order' };
             }
             if (t.singleVials === 0 && t.kitCount === 0) {
-                return { pct: 0, hint: `Add ${MIN_ORDER_VIALS} vials or 1 kit to start your order` };
+                return { pct: 0, hint: 'Add a vial or kit to start your order' };
             }
             if (!t.minimumMet) {
-                const need = MIN_ORDER_VIALS - t.singleVials;
-                return {
-                    pct: Math.round((t.singleVials / MIN_ORDER_VIALS) * 100),
-                    hint: `Add ${need} more vial${need === 1 ? '' : 's'} or any kit (${MIN_ORDER_VIALS}-vial minimum)`,
-                };
+                return { pct: 0, hint: 'Add a vial or any kit to start your order' };
             }
             if (freeShipOver > 0 && t.subtotal < freeShipOver) {
                 return { pct: 100, hint: `Ready to order · add $${money(freeShipOver - t.subtotal)} more for free shipping` };
@@ -1504,10 +1501,10 @@ const CART_KEY = "spbc_cart_draft";
                     : 'Kits only — add a kit to start your order';
                 tone = t.kitCount > 0 ? 'text-zinc-400' : 'text-zinc-500';
             } else if (t.singleVials === 0 && t.packSubtotal === 0) {
-                status = `Add ${MIN_ORDER_VIALS} vials or 1 kit to start your order`;
+                status = 'Add a vial or kit to start your order';
                 tone = 'text-zinc-500';
             } else if (!t.minimumMet) {
-                status = `${t.singleVials} vial · minimum is ${MIN_ORDER_VIALS} vials or 1 kit`;
+                status = 'Add a vial or any kit to start your order';
                 tone = 'text-amber-300';
             } else if (t.singleVials > 0) {
                 status = `${t.singleVials} single vial${t.singleVials === 1 ? '' : 's'}`;
@@ -1541,7 +1538,7 @@ const CART_KEY = "spbc_cart_draft";
             if (shopPaused) return { ok: false, reason: 'Orders are paused right now. ' + shopPaused };
             if (!t.lines.length) return { ok: false, reason: 'Select at least one item.' };
             if (!t.minimumMet) {
-                return { ok: false, reason: `Minimum order is ${MIN_ORDER_VIALS} vials or 1 kit.` };
+                return { ok: false, reason: 'Add at least one vial or kit to your order.' };
             }
             const ship = validateShippingFields();
             if (!ship.ok) return { ok: false, reason: ship.reason, focus: ship.focus };
