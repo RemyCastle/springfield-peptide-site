@@ -108,18 +108,20 @@ export async function onRequestGet({ request, env }) {
     // Sales tax collected belongs to the state, so it is not counted as money in.
     const moneyIn = (paidRecorded ? Number(o.paid_amount_cents) / 100 : (Number(o.total_cents) || 0) / 100) - taxIn;
     const hasReal = realCost.has(o.order_number);
-    const moneyOut = hasReal ? realCost.get(o.order_number) : cost + smsShip;
+    // Outside / cash sales (Other Sales tab) carry their real vendor cost + shipping from spbc-orders.
+    const vendorCost = Number(o.supplier_cost_cents) > 0 ? Number(o.supplier_cost_cents) / 100 : null;
+    const moneyOut = hasReal ? realCost.get(o.order_number) : vendorCost != null ? vendorCost : cost + smsShip;
     const profit = moneyIn - moneyOut;
     totals.orders += 1;
     totals.revenue += rev;
     totals.supplier_cost += cost;
     totals.shipping_collected += shipIn;
-    totals.shipping_paid += hasReal ? 0 : smsShip;
+    totals.shipping_paid += hasReal || vendorCost != null ? 0 : smsShip;
     totals.money_in += moneyIn;
     totals.money_out += moneyOut;
     totals.profit += profit;
     if (paidRecorded) totals.paid_amount_orders += 1;
-    if (hasReal) totals.real_cost_orders += 1;
+    if (hasReal || vendorCost != null) totals.real_cost_orders += 1;
     const month = String(o.paid_at || o.created_at || '').slice(0, 7) || 'unknown';
     const m = byMonth.get(month) || { month, orders: 0, revenue: 0, profit: 0 };
     m.orders += 1;
