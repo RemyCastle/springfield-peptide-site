@@ -124,6 +124,25 @@
     .admin-tabs::-webkit-scrollbar { display: none; }
     .admin-tabs .tab-btn { flex: 0 0 auto; white-space: nowrap; }
 
+    /* Other Sales form (scoped) */
+    #othersalesPanel input, #othersalesPanel select {
+      font: inherit; width: 100%; border-radius: 10px; border: 1px solid #3f3f46;
+      background: #18181b; color: #fafafa; padding: 9px 12px;
+    }
+    #othersalesPanel .os-label { display: block; font-size: 12px; color: #a1a1aa; margin: 12px 0 4px; }
+    #othersalesPanel .os-dim { color: #71717a; font-weight: 400; }
+    #othersalesPanel .os-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    #othersalesPanel .os-sub { margin: 20px 0 0; font-size: 14px; color: #FDD700; }
+    #othersalesPanel .os-hint { color: #71717a; font-size: 11px; margin: 4px 0 0; }
+    #othersalesPanel .os-vendor { border: 1px solid #3f3f46; border-radius: 12px; padding: 12px; margin-top: 12px; background: #09090b; position: relative; }
+    #othersalesPanel .os-vendor .os-rm { position: absolute; top: 8px; right: 8px; }
+    #othersalesPanel .os-summary { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; font-size: 14px; }
+    #othersalesPanel .os-summary b { color: #FDD700; }
+    #othersalesPanel .os-err { color: #fca5a5; margin: 10px 0; white-space: pre-line; }
+    #othersalesPanel .os-ok { color: #6ee7b7; margin: 10px 0; }
+    #othersalesPanel [hidden] { display: none !important; }
+    @media (max-width: 520px) { #othersalesPanel .os-grid2 { grid-template-columns: 1fr; } }
+
     /* Panel header: title + actions stack on phones, sit inline from 640px. */
     .panel-head {
       display: flex;
@@ -486,6 +505,10 @@
                 class="tab-btn px-4 py-2 rounded-xl text-sm font-bold transition-colors">
           Orders
         </button>
+        <button type="button" data-tab="othersales" id="tabOthersales"
+                class="tab-btn px-4 py-2 rounded-xl text-sm font-bold transition-colors">
+          Other Sales
+        </button>
         <button type="button" data-tab="place" id="tabPlace"
                 class="tab-btn px-4 py-2 rounded-xl text-sm font-bold transition-colors">
           Place Orders <span id="placeCount" class="hidden ml-1 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-amber-400 text-black text-[11px]"></span>
@@ -524,6 +547,72 @@
       </nav>
 
       <!-- INSIGHTS -->
+      <div id="othersalesPanel" class="hidden">
+        <div class="panel-head"><h1 class="ducks-font text-3xl text-[#FDD700]">Other Sales</h1></div>
+        <p class="text-xs text-zinc-500 mb-4 max-w-2xl">Record any sale made outside the website — outside vendor, cash/in-person, or placed at show-me-source. It becomes a real order in Orders / My Orders and counts toward profit. Status follows how it was <b>fulfilled</b>, not how it was paid.</p>
+        <section class="admin-card p-5 mb-5 max-w-2xl">
+          <label class="os-label">Product (what was sold)</label>
+          <input class="os-product" placeholder="e.g. BPC-157 5mg"/>
+          <div class="os-grid2">
+            <div>
+              <label class="os-label">Who ordered it (customer name)</label>
+              <input class="os-customer_name" placeholder="Full name"/>
+            </div>
+            <div>
+              <label class="os-label">Customer email <span class="os-dim">(optional — present = they get emails)</span></label>
+              <input class="os-customer_email" placeholder="name@example.com"/>
+            </div>
+          </div>
+          <div class="os-grid2">
+            <div>
+              <label class="os-label">What I charge (customer price, $)</label>
+              <input class="os-charge" type="number" min="0" step="0.01" placeholder="0.00"/>
+            </div>
+            <div>
+              <label class="os-label">Payment method <span class="os-dim">(record only)</span></label>
+              <input class="os-payment_method" placeholder="cash, venmo, …"/>
+            </div>
+          </div>
+          <label class="os-label">Fulfilled via</label>
+          <select class="os-fulfillment">
+            <option value="show_me_source">Show-me-source (auto-tracks when SMS emails)</option>
+            <option value="outside_vendor">Outside vendor</option>
+            <option value="in_person">In-person handoff (no shipping)</option>
+          </select>
+          <div class="os-smsFields">
+            <div class="os-grid2">
+              <div>
+                <label class="os-label">Name used at show-me-source <span class="os-dim">(for auto-match)</span></label>
+                <input class="os-ship_name" placeholder="defaults to the customer name"/>
+              </div>
+              <div>
+                <label class="os-label">Show-me-source ref <span class="os-dim">(optional, e.g. SMS-890)</span></label>
+                <input class="os-sms_ref" placeholder="SMS-890"/>
+              </div>
+            </div>
+            <p class="os-hint">Paid + unshipped. When the "Order Shipped - SMS-xxx" email arrives, tracking auto-attaches (by ref if given, else by name) and the customer is emailed — no manual step.</p>
+          </div>
+          <div class="os-trackingField" hidden>
+            <label class="os-label">Tracking number <span class="os-dim">(optional — enter to ship + email now)</span></label>
+            <input class="os-tracking_number" placeholder="leave blank to attach tracking later"/>
+          </div>
+          <h3 class="os-sub">Vendor cost</h3>
+          <p class="os-hint os-vendorHint">What the product cost you + shipping. More than one vendor can fulfill one sale.</p>
+          <div class="os-vendors"></div>
+          <button type="button" class="btn-ghost-admin os-addVendor" style="margin-top:12px;">+ Add another vendor</button>
+          <div class="os-summary">
+            <span>Charge: <b class="os-sumCharge">$0.00</b></span>
+            <span>My cost + shipping: <b class="os-sumCost">$0.00</b></span>
+            <span>Profit: <b class="os-sumProfit">$0.00</b></span>
+          </div>
+          <p class="os-err" style="display:none;"></p>
+          <p class="os-ok" style="display:none;"></p>
+          <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn-primary-admin os-submit">Record sale</button>
+            <button type="button" class="btn-ghost-admin os-reset">Clear</button>
+          </div>
+        </section>
+      </div>
       <div id="insightsPanel" class="hidden">
         <div class="panel-head">
           <h1 class="ducks-font text-3xl text-[#FDD700]">Insights</h1>
@@ -1006,7 +1095,7 @@
     const orderDetail = document.getElementById('orderDetail');
 
     const TAB_KEY = 'spbcAdminTab';
-    const TABS = ['orders', 'place', 'products', 'sync', 'money', 'report', 'checkpay', 'codes', 'tools', 'email', 'insights'];
+    const TABS = ['orders', 'othersales', 'place', 'products', 'sync', 'money', 'report', 'checkpay', 'codes', 'tools', 'email', 'insights'];
     // Deep link from the Remy Admin hand-off: '#<tab>' opens that tab; '#orders/<ORDER>' also opens
     // that order (consumed once by openDeepLinkOrder after the first switchTab).
     let deepLinkOrder = null;
@@ -1082,7 +1171,7 @@
       const sp = document.getElementById('syncPanel');
       if (sp) sp.classList.toggle('hidden', activeTab !== 'sync');
       if (reportPanel) reportPanel.classList.toggle('hidden', activeTab !== 'report');
-      for (const t of ['checkpay', 'codes', 'tools', 'email', 'insights']) document.getElementById(t + 'Panel')?.classList.toggle('hidden', activeTab !== t);
+      for (const t of ['othersales', 'checkpay', 'codes', 'tools', 'email', 'insights']) document.getElementById(t + 'Panel')?.classList.toggle('hidden', activeTab !== t);
     }
 
     // Tab content stays in the DOM when hidden, so re-render a tab only when it hasn't been
@@ -1305,9 +1394,120 @@
       await postJ('/api/admin/sign-out-everywhere', {});
       showLogin();
     });
-    for (const t of ['checkpay', 'codes', 'tools', 'email', 'insights']) {
+    for (const t of ['othersales', 'checkpay', 'codes', 'tools', 'email', 'insights']) {
       document.getElementById('tab' + t[0].toUpperCase() + t.slice(1))?.addEventListener('click', () => switchTab(t));
     }
+
+    /* ---------- Other Sales (record an outside / cash / show-me-source sale) ---------- */
+    (function () {
+      const panel = document.getElementById('othersalesPanel');
+      if (!panel) return;
+      const q = (sel) => panel.querySelector(sel);
+      const money = (n) => '$' + (Number(n) || 0).toFixed(2);
+      const vendorsEl = q('.os-vendors');
+      const fulfillmentEl = q('.os-fulfillment');
+
+      function applyFulfillment() {
+        const f = fulfillmentEl.value;
+        q('.os-smsFields').hidden = f !== 'show_me_source';
+        q('.os-trackingField').hidden = f !== 'outside_vendor';
+        q('.os-vendorHint').textContent = f === 'in_person'
+          ? 'What the product cost you (optional for in-person from existing stock).'
+          : 'What the product cost you + shipping. More than one vendor can fulfill one sale.';
+      }
+      fulfillmentEl.addEventListener('change', applyFulfillment);
+
+      function vendorRow() {
+        const div = document.createElement('div');
+        div.className = 'os-vendor';
+        div.innerHTML =
+          '<button type="button" class="btn-ghost-admin os-rm" style="min-height:auto;padding:4px 10px;font-size:12px;">Remove</button>' +
+          '<label class="os-label">Supplier</label>' +
+          '<input class="os-v-supplier" placeholder="e.g. Show-me-source / Peptide Sciences"/>' +
+          '<div class="os-grid2">' +
+          '<div><label class="os-label">My cost ($)</label><input class="os-v-cost" type="number" min="0" step="0.01" placeholder="0.00"/></div>' +
+          '<div><label class="os-label">Shipping cost ($)</label><input class="os-v-ship" type="number" min="0" step="0.01" placeholder="0.00"/></div>' +
+          '</div>';
+        div.querySelector('.os-rm').onclick = () => { if (vendorsEl.children.length > 1) { div.remove(); recalc(); } };
+        div.querySelectorAll('input').forEach((i) => i.addEventListener('input', recalc));
+        return div;
+      }
+      function recalc() {
+        const charge = Number(q('.os-charge').value) || 0;
+        let cost = 0;
+        vendorsEl.querySelectorAll('.os-vendor').forEach((v) => {
+          cost += (Number(v.querySelector('.os-v-cost').value) || 0) + (Number(v.querySelector('.os-v-ship').value) || 0);
+        });
+        q('.os-sumCharge').textContent = money(charge);
+        q('.os-sumCost').textContent = money(cost);
+        q('.os-sumProfit').textContent = money(charge - cost);
+      }
+      function addVendor() { vendorsEl.appendChild(vendorRow()); recalc(); }
+      q('.os-addVendor').onclick = addVendor;
+      q('.os-charge').addEventListener('input', recalc);
+      addVendor();
+      applyFulfillment();
+
+      function collect() {
+        const vendors = [];
+        vendorsEl.querySelectorAll('.os-vendor').forEach((v) => {
+          vendors.push({
+            supplier: v.querySelector('.os-v-supplier').value.trim(),
+            my_cost: v.querySelector('.os-v-cost').value,
+            shipping: v.querySelector('.os-v-ship').value,
+          });
+        });
+        return {
+          product: q('.os-product').value.trim(),
+          customer_name: q('.os-customer_name').value.trim(),
+          customer_email: q('.os-customer_email').value.trim(),
+          charge: q('.os-charge').value,
+          fulfillment: fulfillmentEl.value,
+          payment_method: q('.os-payment_method').value.trim(),
+          ship_name: q('.os-ship_name').value.trim(),
+          sms_ref: q('.os-sms_ref').value.trim(),
+          tracking_number: q('.os-tracking_number').value.trim(),
+          vendors,
+        };
+      }
+      function clearForm() {
+        ['.os-product', '.os-customer_name', '.os-customer_email', '.os-charge', '.os-payment_method', '.os-ship_name', '.os-sms_ref', '.os-tracking_number']
+          .forEach((s) => { const el = q(s); if (el) el.value = ''; });
+        vendorsEl.innerHTML = '';
+        addVendor();
+      }
+      q('.os-reset').onclick = () => { clearForm(); q('.os-ok').style.display = 'none'; q('.os-err').style.display = 'none'; };
+      q('.os-submit').onclick = async () => {
+        const err = q('.os-err'), ok = q('.os-ok'), btn = q('.os-submit');
+        err.style.display = 'none'; ok.style.display = 'none';
+        btn.disabled = true;
+        try {
+          const res = await fetch('/api/admin/other-sales', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(collect()),
+          });
+          if (res.status === 401) { showLogin(); return; }
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            err.textContent = (data.errors ? data.errors.join('\n') : (data.error || ('HTTP ' + res.status)));
+            err.style.display = 'block';
+            return;
+          }
+          clearForm();
+          ok.innerHTML = 'Recorded order <b>' + data.order_number + '</b> (' + data.status + ') · charge ' + money(data.charge_cents / 100) +
+            ' · cost ' + money(data.supplier_cost_cents / 100) + ' · profit ' + money(data.profit_cents / 100) +
+            (data.emailed ? ' · customer emailed' : '');
+          ok.style.display = 'block';
+        } catch (e) {
+          err.textContent = String(e);
+          err.style.display = 'block';
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    })();
 
     /* ---------- Text a price list (live store prices, sold-out left out) ---------- */
     (function () {
