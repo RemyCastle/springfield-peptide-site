@@ -134,8 +134,9 @@
     #othersalesPanel .os-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     #othersalesPanel .os-sub { margin: 20px 0 0; font-size: 14px; color: #FDD700; }
     #othersalesPanel .os-hint { color: #71717a; font-size: 11px; margin: 4px 0 0; }
-    #othersalesPanel .os-vendor { border: 1px solid #3f3f46; border-radius: 12px; padding: 12px; margin-top: 12px; background: #09090b; position: relative; }
-    #othersalesPanel .os-vendor .os-rm { position: absolute; top: 8px; right: 8px; }
+    #othersalesPanel .os-vendor, #othersalesPanel .os-item { border: 1px solid #3f3f46; border-radius: 12px; padding: 12px; margin-top: 12px; background: #09090b; position: relative; }
+    #othersalesPanel .os-vendor .os-rm, #othersalesPanel .os-item .os-rm { position: absolute; top: 8px; right: 8px; }
+    #othersalesPanel .os-chargeDisplay { opacity: .85; }
     #othersalesPanel .os-summary { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; font-size: 14px; }
     #othersalesPanel .os-summary b { color: #FDD700; }
     #othersalesPanel .os-err { color: #fca5a5; margin: 10px 0; white-space: pre-line; }
@@ -551,8 +552,9 @@
         <div class="panel-head"><h1 class="ducks-font text-3xl text-[#FDD700]">Other Sales</h1></div>
         <p class="text-xs text-zinc-500 mb-4 max-w-2xl">Record any sale made outside the website — outside vendor, cash/in-person, or placed at show-me-source. It becomes a real order in Orders / My Orders and counts toward profit. Status follows how it was <b>fulfilled</b>, not how it was paid.</p>
         <section class="admin-card p-5 mb-5 max-w-2xl">
-          <label class="os-label">Product (what was sold)</label>
-          <input class="os-product" placeholder="e.g. BPC-157 5mg"/>
+          <label class="os-label">Items — what was sold + what they paid</label>
+          <div class="os-items"></div>
+          <button type="button" class="btn-ghost-admin os-addItem" style="margin-top:8px;">+ Add item</button>
           <div class="os-grid2">
             <div>
               <label class="os-label">Who ordered it (customer name)</label>
@@ -565,8 +567,8 @@
           </div>
           <div class="os-grid2">
             <div>
-              <label class="os-label">What I charge (customer price, $)</label>
-              <input class="os-charge" type="number" min="0" step="0.01" placeholder="0.00"/>
+              <label class="os-label">Total charged <span class="os-dim">(sum of items)</span></label>
+              <input class="os-chargeDisplay" type="text" readonly value="$0.00"/>
             </div>
             <div>
               <label class="os-label">Payment method <span class="os-dim">(record only)</span></label>
@@ -1404,8 +1406,25 @@
       if (!panel) return;
       const q = (sel) => panel.querySelector(sel);
       const money = (n) => '$' + (Number(n) || 0).toFixed(2);
+      const itemsEl = q('.os-items');
       const vendorsEl = q('.os-vendors');
       const fulfillmentEl = q('.os-fulfillment');
+
+      function itemRow() {
+        const div = document.createElement('div');
+        div.className = 'os-item';
+        div.innerHTML =
+          '<button type="button" class="btn-ghost-admin os-rm" style="min-height:auto;padding:4px 10px;font-size:12px;">Remove</button>' +
+          '<div class="os-grid2">' +
+          '<div><label class="os-label">Product</label><input class="os-i-product" placeholder="e.g. BPC-157 5mg"/></div>' +
+          '<div><label class="os-label">What they paid ($)</label><input class="os-i-price" type="number" min="0" step="0.01" placeholder="0.00"/></div>' +
+          '</div>';
+        div.querySelector('.os-rm').onclick = () => { if (itemsEl.children.length > 1) { div.remove(); recalc(); } };
+        div.querySelectorAll('input').forEach((i) => i.addEventListener('input', recalc));
+        return div;
+      }
+      function addItem() { itemsEl.appendChild(itemRow()); recalc(); }
+      q('.os-addItem').onclick = addItem;
 
       function applyFulfillment() {
         const f = fulfillmentEl.value;
@@ -1433,18 +1452,20 @@
         return div;
       }
       function recalc() {
-        const charge = Number(q('.os-charge').value) || 0;
+        let charge = 0;
+        itemsEl.querySelectorAll('.os-i-price').forEach((el) => { charge += Number(el.value) || 0; });
         let cost = 0;
         vendorsEl.querySelectorAll('.os-vendor').forEach((v) => {
           cost += (Number(v.querySelector('.os-v-cost').value) || 0) + (Number(v.querySelector('.os-v-ship').value) || 0);
         });
+        const cd = q('.os-chargeDisplay'); if (cd) cd.value = money(charge);
         q('.os-sumCharge').textContent = money(charge);
         q('.os-sumCost').textContent = money(cost);
         q('.os-sumProfit').textContent = money(charge - cost);
       }
       function addVendor() { vendorsEl.appendChild(vendorRow()); recalc(); }
       q('.os-addVendor').onclick = addVendor;
-      q('.os-charge').addEventListener('input', recalc);
+      addItem();
       addVendor();
       applyFulfillment();
 
@@ -1457,11 +1478,14 @@
             shipping: v.querySelector('.os-v-ship').value,
           });
         });
+        const items = [];
+        itemsEl.querySelectorAll('.os-item').forEach((r) => {
+          items.push({ product: r.querySelector('.os-i-product').value.trim(), price: r.querySelector('.os-i-price').value });
+        });
         return {
-          product: q('.os-product').value.trim(),
+          items,
           customer_name: q('.os-customer_name').value.trim(),
           customer_email: q('.os-customer_email').value.trim(),
-          charge: q('.os-charge').value,
           fulfillment: fulfillmentEl.value,
           payment_method: q('.os-payment_method').value.trim(),
           ship_name: q('.os-ship_name').value.trim(),
@@ -1471,10 +1495,10 @@
         };
       }
       function clearForm() {
-        ['.os-product', '.os-customer_name', '.os-customer_email', '.os-charge', '.os-payment_method', '.os-ship_name', '.os-sms_ref', '.os-tracking_number']
+        ['.os-customer_name', '.os-customer_email', '.os-payment_method', '.os-ship_name', '.os-sms_ref', '.os-tracking_number']
           .forEach((s) => { const el = q(s); if (el) el.value = ''; });
-        vendorsEl.innerHTML = '';
-        addVendor();
+        itemsEl.innerHTML = ''; addItem();
+        vendorsEl.innerHTML = ''; addVendor();
       }
       q('.os-reset').onclick = () => { clearForm(); q('.os-ok').style.display = 'none'; q('.os-err').style.display = 'none'; };
       q('.os-submit').onclick = async () => {
@@ -2737,11 +2761,27 @@
       const body = document.getElementById('insightsBody');
       if (!body) return;
       body.innerHTML = '<p class="text-zinc-500">Loading…</p>';
-      const [d, wallet] = await Promise.all([
-        getJ('/api/admin/insights').catch(() => null),
-        getJ('/api/admin/wallet').catch(() => null),
-      ]);
-      if (!d || !d.ok) { body.innerHTML = '<p class="text-red-400">Could not load insights.</p>'; return; }
+      async function fetchJson(url) {
+        try {
+          const r = await fetch(url, { credentials: 'same-origin' });
+          if (r.status === 401) { showLogin(); return { auth: true }; }
+          return { ok: r.ok, status: r.status, data: await r.json().catch(() => null) };
+        } catch (e) { return { ok: false, status: 0, data: null, error: String(e) }; }
+      }
+      let res = await fetchJson('/api/admin/insights');
+      if (res.auth) return;
+      if (!res.ok || !res.data || !res.data.ok) {
+        const alt = await fetchJson('/api/admin/insights-summary');
+        if (alt.auth) return;
+        if (alt.ok && alt.data && alt.data.ok) res = alt;
+      }
+      const wallet = await getJ('/api/admin/wallet').catch(() => null);
+      const d = res.data;
+      if (!res.ok || !d || !d.ok) {
+        body.innerHTML = '<p class="text-red-400">Could not load insights (HTTP ' + (res.status || '?') +
+          (d && d.error ? ' · ' + escapeHtml(String(d.error)) : '') + '). Open the browser console for details.</p>';
+        return;
+      }
 
       const n = (v) => (v == null ? 0 : Number(v));
       const tile = (label, val, sub, tone) =>
