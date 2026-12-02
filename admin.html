@@ -251,8 +251,7 @@
     body.admin-shell [class*="uppercase"], body.admin-shell th { text-transform: none !important; letter-spacing: 0 !important; }
     /* Tabs: same style as the shop's filter buttons */
     body.admin-shell .admin-tabs {
-      position: sticky; top: 0; z-index: 30; margin: 0 -0.75rem 1.25rem; padding: 0.6rem 0.75rem;
-      background: rgba(17, 54, 35, 0.96); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      position: static; margin: 0 0 1.25rem; padding: 0 0 0.75rem;
       border-bottom: 1px solid var(--a-line);
     }
     body.admin-shell .admin-tabs .tab-btn { border-radius: 999px !important; border: 1px solid var(--a-line-2) !important; background: var(--a-paper-2) !important; color: var(--a-ink-2) !important; }
@@ -1306,7 +1305,7 @@
       await postJ('/api/admin/sign-out-everywhere', {});
       showLogin();
     });
-    for (const t of ['checkpay', 'codes', 'tools']) {
+    for (const t of ['checkpay', 'codes', 'tools', 'email', 'insights']) {
       document.getElementById('tab' + t[0].toUpperCase() + t.slice(1))?.addEventListener('click', () => switchTab(t));
     }
 
