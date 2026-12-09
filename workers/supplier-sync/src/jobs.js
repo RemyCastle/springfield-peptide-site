@@ -4,6 +4,7 @@
  */
 import { getSettings, setSetting } from './schema.js';
 import { sendEmail, emailReady, esc, siteUrl, wrap } from './email.js';
+import { sendPush, pushReady } from './push.js';
 import { ordersReady, listOrders, ordersApi, payUrl } from './orders.js';
 import { parseMoneyMail, smsOrders } from './money.js';
 import { findSmsMatch, paymentCandidates } from './match.js';
@@ -381,7 +382,8 @@ export function placeTextBody(order, items, link) {
  */
 export async function placeTexts(env, db) {
   const s = await getSettings(db);
-  if (s.place_text_on !== '1' || !s.place_text_to || !emailReady(env) || !ordersReady(env)) return { skipped: 'off' };
+  const canText = !!s.place_text_to && emailReady(env);
+  if (s.place_text_on !== '1' || (!canText && !pushReady(env)) || !ordersReady(env)) return { skipped: 'off' };
   const paid = await listOrders(env, { status: 'paid', max: 100 });
   const placed = new Set(((await db.prepare('SELECT order_number FROM supplier_orders').all()).results || []).map((r) => r.order_number));
   const texted = new Set(((await db.prepare('SELECT order_number FROM place_texts').all()).results || []).map((r) => r.order_number));
@@ -392,8 +394,9 @@ export async function placeTexts(env, db) {
     try { items = (await ordersApi(env, `/admin/orders/${encodeURIComponent(o.order_number)}`)).items || []; } catch {}
     const link = `${siteUrl(env)}/admin?place=${encodeURIComponent(o.order_number)}#place`;
     const body = placeTextBody(o, items, link);
-    const ok = await sendEmail(env, { to: s.place_text_to, subject: 'SPBC order to place', html: esc(body), text: body });
-    if (ok) {
+    const pushed = await sendPush(env, { title: `SPBC order to place: ${o.order_number}`, message: 'Tap to place it at show-me-source.', click: link });
+    const textOk = canText ? await sendEmail(env, { to: s.place_text_to, subject: 'SPBC order to place', html: esc(body), text: body }) : false;
+    if (pushed || textOk) {
       await db.prepare('INSERT OR IGNORE INTO place_texts (order_number) VALUES (?)').bind(o.order_number).run();
       sent++;
     }

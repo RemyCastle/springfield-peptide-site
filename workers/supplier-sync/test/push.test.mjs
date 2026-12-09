@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { sendPush, pushReady } from '../src/push.js';
+const calls = [];
+globalThis.fetch = async (url, init) => { calls.push({ url, init }); return { ok: true }; };
+assert.equal(pushReady({}), false);
+assert.equal(await sendPush({}, { title: 'x' }), false);
+assert.equal(calls.length, 0);
+const ok = await sendPush({ NTFY_TOPIC: 'abc' }, { title: 'SPBC order to place: L1IL2052J9', message: 'Tap to place it.', click: 'https://springfieldpbc.com/admin?place=L1IL2052J9#place' });
+assert.equal(ok, true);
+assert.equal(calls[0].url, 'https://ntfy.sh/abc');
+assert.equal(calls[0].init.headers.Title, 'SPBC order to place: L1IL2052J9');
+assert.equal(calls[0].init.headers.Click, 'https://springfieldpbc.com/admin?place=L1IL2052J9#place');
+globalThis.fetch = async () => { throw new Error('down'); };
+assert.equal(await sendPush({ NTFY_TOPIC: 'abc' }, { title: 'x' }), false);
+console.log('ok: push');

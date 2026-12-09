@@ -12,7 +12,8 @@
  */
 import { planSync, feedProblem } from './plan.js';
 import { ensureSyncSchema, getSettings, getSetting, setSetting } from './schema.js';
-import { sendEmail, emailReady, esc, wrap } from './email.js';
+import { sendEmail, emailReady, esc, wrap, siteUrl } from './email.js';
+import { sendPush } from './push.js';
 import { missingCheckoutHooks, checkoutLooksBroken } from './checkout.js';
 import { updateProductMeta, sendRestockEmails } from './extras.js';
 import { paymentReminders, dailyDigest, priceDropAlerts, autoMatch, computeBestSellers, syncBreakAlert, placeTexts } from './jobs.js';
@@ -121,6 +122,7 @@ export async function checkoutWatch(env, db) {
 <p>Open the SPBC admin → Place Orders and try Fill on one order. If it misfills, the fill needs updating to their new page.</p>`),
       });
     }
+    await sendPush(env, { title: 'SPBC: show-me-source checkout changed', message: 'The auto-fill may be broken. Check Place Orders in the admin.', click: `${siteUrl(env)}/admin#place` });
     if (settings.place_text_to && emailReady(env)) {
       const body = `SPBC: show-me-source's checkout changed; the auto-fill may be broken (${list}). Check Place Orders in the admin.`;
       await sendEmail(env, { to: settings.place_text_to, subject: 'SPBC checkout changed', html: esc(body), text: body });
